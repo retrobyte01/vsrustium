@@ -58,7 +58,7 @@ impl CoverageUri {
 
     /// resources.ts `basenameOrAuthority`.
     pub fn basename(&self) -> &str {
-        match self.path.rsplit('/').next() {
+        match self.path.rsplit(['/', '\\']).next() {
             Some(name) if !name.is_empty() => name,
             _ => &self.authority,
         }
@@ -262,9 +262,20 @@ fn add_delta(count: &mut CoverageCount, new: Option<CoverageCount>, old: Option<
 }
 
 /// `treePathForUri`: scheme, authority and the path's segments; the non-canonical path is lower case where the
-/// file system ignores case (`extUri.ignorePathCasing`, the macOS `file` scheme).
+/// file system ignores case (`extUri.ignorePathCasing`, the macOS and Windows `file` schemes).
 fn tree_path(uri: &CoverageUri, canonical: bool) -> Vec<String> {
-    let path = if !canonical && uri.scheme == "file" && cfg!(target_os = "macos") { uri.path.to_lowercase() } else { uri.path.clone() };
+    let mut path = if uri.scheme == "file" {
+        let mut normalized = uri.path.replace('\\', "/");
+        if normalized.as_bytes().get(1) == Some(&b':') && normalized.as_bytes()[0].is_ascii_alphabetic() {
+            normalized.insert(0, '/');
+        }
+        normalized
+    } else {
+        uri.path.clone()
+    };
+    if !canonical && uri.scheme == "file" && cfg!(any(target_os = "macos", target_os = "windows")) {
+        path = path.to_lowercase();
+    }
     let mut segments = vec![uri.scheme.clone(), uri.authority.clone()];
     segments.extend(path.split('/').map(str::to_owned));
     segments

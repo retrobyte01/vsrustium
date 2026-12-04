@@ -41,6 +41,15 @@ fn computes_coverage_for_directories() {
 }
 
 #[test]
+fn computes_coverage_across_windows_separators_and_file_uris() {
+    let mut coverage = TestCoverage::default();
+    coverage.append(&file(r"C:\ws\src\a.js", count(1, 2), None, None));
+    coverage.append(&file("/C:/ws/src/b.js", count(1, 2), None, None));
+    let folder = coverage.computed_for_uri(&CoverageUri::file(r"C:\ws\src")).expect("folder bubbles Windows children");
+    assert_eq!((folder.kind, folder.statement), (CoverageKind::Computed, count(2, 4)));
+}
+
+#[test]
 fn incrementally_diffs_updates_to_existing_files() {
     let mut coverage = TestCoverage::default();
     add_tests(&mut coverage);
