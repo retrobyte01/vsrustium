@@ -17,10 +17,10 @@ target=${2:-$os-$arch}
 cd "$VSCODE_SRC"
 # jq on Windows ends lines with CRLF, and the \r in the version made curl exit 3 (malformed URL).
 jq -r '(.builtInExtensions // []) + (.portBuiltInExtensions // []) | .[] | "\(.name) \(.version) \(.activationEvents | tojson)"' product.json "$port_product" | tr -d '\r' | while read -r name version events; do
-  if [[ "$(jq -r .version "$folder/$name/package.json" 2>/dev/null)" != "$version" ]]; then
+  if [[ "$(jq -r .version "$folder/$name/package.json" 2>/dev/null | tr -d '\r')" != "$version" ]]; then
     publisher=${name%%.*}
     extension=${name#*.}
-    url=$(curl -sf "https://open-vsx.org/api/$publisher/$extension/$version" | jq -r --arg target "$target" '.downloads[$target] // .downloads.universal')
+    url=$(curl -sf "https://open-vsx.org/api/$publisher/$extension/$version" | jq -r --arg target "$target" '.downloads[$target] // .downloads.universal' | tr -d '\r')
     vsix=$(mktemp)
     curl -sfL -o "$vsix" "$url"
     unpacked=$(mktemp -d)
