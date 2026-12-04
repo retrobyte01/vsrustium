@@ -19,6 +19,10 @@ fn the_title_menu_reveals_each_folder_of_the_file_from_the_file_up() {
     let items = reveal_path_items(Path::new("/Users/me/ws/notes.txt"));
     let expected = [("/Users", "/"), ("/Users/me", "Users"), ("/Users/me/ws", "me"), ("/Users/me/ws/notes.txt", "ws"), ("/Users/me/ws/notes.txt", "notes.txt")];
     assert_eq!(items, expected.map(|(path, label)| (PathBuf::from(path), label.to_string())));
+
+    let windows = reveal_path_items(Path::new(r"C:\Users\me\ws\notes.txt"));
+    let expected = [(r"C:\Users", "/"), (r"C:\Users\me", "Users"), (r"C:\Users\me\ws", "me"), (r"C:\Users\me\ws\notes.txt", "ws"), (r"C:\Users\me\ws\notes.txt", "notes.txt")];
+    assert_eq!(windows, expected.map(|(path, label)| (PathBuf::from(path), label.to_string())));
 }
 
 fn menu_titles(workbench: &gpui::Entity<Workbench>, cx: &mut VisualTestContext) -> Vec<String> {

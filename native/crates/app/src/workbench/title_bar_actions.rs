@@ -133,16 +133,23 @@ impl Workbench {
 /// The paths and labels of `provideCustomTitleContextMenu`, by segment count from 1: the label of a folder item is
 /// the name of the folder holding the path it reveals, so the file's folder item reveals the file itself.
 fn reveal_path_items(file: &Path) -> Vec<(PathBuf, String)> {
-    let file = file.to_string_lossy();
-    let segments: Vec<&str> = file.split('/').collect();
+    let text = file.to_string_lossy();
+    let sep = if text.contains('\\') { "\\" } else { "/" };
+    let (prefix, rest) = match (text.starts_with(r"\\"), text.starts_with("//")) {
+        (true, _) => (r"\\", &text[2..]),
+        (false, true) => ("//", &text[2..]),
+        _ => ("", text.as_ref()),
+    };
+    let segments: Vec<&str> = rest.split(['/', '\\']).collect();
     let mut items = Vec::new();
     for count in 1..=segments.len() {
         let is_file = count == segments.len();
         let path_offset = if is_file { count } else { count + 1 };
-        let path = PathBuf::from(segments[..path_offset].join("/"));
-        let named = if is_file { Some(path.as_path()) } else { path.parent() };
-        let label = named.and_then(Path::file_name).map(|name| name.to_string_lossy().into_owned()).unwrap_or_default();
-        items.push((path, if label.is_empty() { "/".into() } else { label }));
+        let path = PathBuf::from(format!("{prefix}{}", segments[..path_offset].join(sep)));
+        let segment = segments[count - 1];
+        let is_drive = prefix.is_empty() && count == 1 && segment.len() == 2 && segment.as_bytes()[1] == b':';
+        let label = if segment.is_empty() || is_drive { "/" } else { segment };
+        items.push((path, label.to_owned()));
     }
     items
 }
