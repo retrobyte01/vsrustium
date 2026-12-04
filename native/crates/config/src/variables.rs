@@ -92,12 +92,19 @@ pub struct Expression {
 }
 
 impl Expression {
-    /// `ConfigurationResolverExpression.parse`: copies `value`, applies the `osx` keys over the top level and
-    /// drops `windows`, `osx` and `linux`.
+    /// `ConfigurationResolverExpression.parse`: copies `value`, applies the current platform's keys over the top
+    /// level and drops `windows`, `osx` and `linux`.
     pub fn parse(value: &Value) -> Self {
         let mut root = value.clone();
         if let Value::Object(object) = &mut root {
-            if let Some(Value::Object(platform)) = object.get("osx").cloned() {
+            let platform_key = if cfg!(windows) {
+                "windows"
+            } else if cfg!(target_os = "macos") {
+                "osx"
+            } else {
+                "linux"
+            };
+            if let Some(Value::Object(platform)) = object.get(platform_key).cloned() {
                 for (key, value) in platform {
                     object.insert(key, value);
                 }
@@ -336,7 +343,7 @@ pub fn evaluate(variable: &Variable, folder: Option<&str>, context: &Context, en
         "fileDirnameBasename" => basename(dirname(&file_path("fileDirnameBasename")?)).to_string(),
         "execPath" => context.exec_path.clone().unwrap_or_else(|| id.clone()),
         "execInstallFolder" => context.app_root.clone().unwrap_or_else(|| id.clone()),
-        "pathSeparator" | "/" => "/".to_string(),
+        "pathSeparator" | "/" => std::path::MAIN_SEPARATOR_STR.to_string(),
         _ => id.clone(),
     };
     Ok(Some(value))
@@ -376,24 +383,38 @@ pub fn js_string(value: &Value) -> String {
     }
 }
 
-/// Node's `path.posix.basename`.
-fn basename(path: &str) -> &str {
-    let trimmed = path.trim_end_matches('/');
-    trimmed.rsplit('/').next().unwrap_or_default()
+fn is_sep(character: char) -> bool {
+    character == '/' || (cfg!(windows) && character == '\\')
 }
 
-/// Node's `path.posix.dirname`.
+/// Node's `path.basename` (Windows separators too when built for Windows).
+fn basename(path: &str) -> &str {
+    let trimmed = path.trim_end_matches(is_sep);
+    let name = trimmed.rsplit(is_sep).next().unwrap_or_default();
+    if cfg!(windows) && name.len() == 2 && name.as_bytes()[0].is_ascii_alphabetic() && name.as_bytes()[1] == b':' {
+        return "";
+    }
+    name
+}
+
+/// Node's `path.dirname` (Windows separators too when built for Windows).
 fn dirname(path: &str) -> &str {
-    let trimmed = path.trim_end_matches('/');
-    match trimmed.rfind('/') {
-        Some(0) => "/",
-        Some(index) => &trimmed[..index],
-        None if path.starts_with('/') => "/",
+    let trimmed = path.trim_end_matches(is_sep);
+    match trimmed.rfind(is_sep) {
+        Some(0) => &trimmed[..1],
+        Some(index) => {
+            if cfg!(windows) && index == 2 && trimmed.as_bytes()[1] == b':' {
+                &trimmed[..3]
+            } else {
+                &trimmed[..index]
+            }
+        }
+        None if path.starts_with(is_sep) => &path[..1],
         None => ".",
     }
 }
 
-/// Node's `path.posix.extname`: from the last `.` of the basename, empty for a leading dot only.
+/// Node's `path.extname`: from the last `.` of the basename, empty for a leading dot only.
 fn extname(path: &str) -> &str {
     let basename = basename(path);
     match basename.rfind('.') {
@@ -402,12 +423,17 @@ fn extname(path: &str) -> &str {
     }
 }
 
-/// Node's `path.posix.relative` for absolute paths.
+/// Node's `path.relative` for absolute paths.
 fn relative(from: &str, to: &str) -> String {
-    let from: Vec<&str> = from.split('/').filter(|part| !part.is_empty()).collect();
-    let to: Vec<&str> = to.split('/').filter(|part| !part.is_empty()).collect();
-    let common = from.iter().zip(&to).take_while(|(from, to)| from == to).count();
+    let split = |path: &str| -> Vec<&str> { path.split(is_sep).filter(|part| !part.is_empty()).collect() };
+    let from = split(from);
+    let to = split(to);
+    let same = |a: &str, b: &str| if cfg!(windows) { a.eq_ignore_ascii_case(b) } else { a == b };
+    if cfg!(windows) && from.first().zip(to.first()).is_some_and(|(a, b)| !same(a, b) && a.ends_with(':')) {
+        return to.join(std::path::MAIN_SEPARATOR_STR);
+    }
+    let common = from.iter().zip(&to).take_while(|(from, to)| same(from, to)).count();
     let mut parts = vec![".."; from.len() - common];
     parts.extend(&to[common..]);
-    parts.join("/")
+    parts.join(std::path::MAIN_SEPARATOR_STR)
 }

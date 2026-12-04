@@ -126,7 +126,8 @@ fn file_variables_follow_node_path_rules() {
     assert_eq!(resolve_text(workspace, "${fileBasenameNoExtension}", &context).unwrap(), "main.test");
     assert_eq!(resolve_text(workspace, "${fileDirnameBasename}", &context).unwrap(), "src");
     assert_eq!(resolve_text(workspace, "${fileWorkspaceFolderBasename}", &context).unwrap(), "workspaceLocation");
-    assert_eq!(resolve_text(workspace, "${pathSeparator}${/}${cwd}${userHome}", &context).unwrap(), "///VSCode/workspaceLocation/users/username");
+    let sep = std::path::MAIN_SEPARATOR;
+    assert_eq!(resolve_text(workspace, "${pathSeparator}${/}${cwd}${userHome}", &context).unwrap(), format!("{sep}{sep}/VSCode/workspaceLocation/users/username"));
     assert_eq!(resolve_text(None, "${cwd} ${execPath}", &context).unwrap(), "/cwd ${execPath}");
     context.file_path = Some(format!("{WORKSPACE}/file"));
     assert_eq!(resolve_text(workspace, "${relativeFileDirname}", &context).unwrap(), ".");
@@ -185,11 +186,18 @@ fn configuration_variables_with_invalid_accessor() {
 #[test]
 fn platform_specific_config() {
     let context = context(json!({}));
+    let expected = if cfg!(windows) {
+        "windows.exe"
+    } else if cfg!(target_os = "macos") {
+        "osx.sh"
+    } else {
+        "linux.sh"
+    };
     let config = resolve(Some(WORKSPACE), &json!({ "program": "osx.sh", "windows": { "program": "windows.exe" }, "linux": { "program": "linux.sh" } }), &context).unwrap();
-    assert_eq!(config, json!({ "program": "osx.sh" }));
+    assert_eq!(config, json!({ "program": expected }));
     let original = json!({ "windows": { "program": "windows.exe" }, "osx": { "program": "osx.sh" }, "linux": { "program": "linux.sh" } });
     let config = resolve(Some(WORKSPACE), &original, &context).unwrap();
-    assert_eq!(config, json!({ "program": "osx.sh" }));
+    assert_eq!(config, json!({ "program": expected }));
     assert_eq!(original["osx"]["program"], "osx.sh");
 }
 

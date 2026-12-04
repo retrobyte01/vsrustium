@@ -99,7 +99,14 @@ fn stored_folders(configured: &[Value], workspace_file: &Path) -> Vec<(Workspace
             (Some(""), _) => None,
             (Some(path), _) => Some(resolve(relative_to, path)),
             // shortcut: only `file:` URIs; a folder of another scheme needs the extension file system providers in the tree.
-            (None, Some(uri)) => uri.strip_prefix("file://").map(|rest| PathBuf::from(percent_decode(&rest[rest.find('/').unwrap_or(rest.len())..]))),
+            (None, Some(uri)) => uri.strip_prefix("file://").map(|rest| {
+                let decoded = percent_decode(&rest[rest.find('/').unwrap_or(rest.len())..]);
+                if cfg!(windows) && decoded.as_bytes().first() == Some(&b'/') && decoded.as_bytes().get(2) == Some(&b':') {
+                    PathBuf::from(&decoded[1..])
+                } else {
+                    PathBuf::from(decoded)
+                }
+            }),
             (None, None) => None,
         };
         let Some(path) = path else { continue };
@@ -166,7 +173,7 @@ pub fn rewrite_for_new_location(content: &str, source: &Path, target: &Path) -> 
     let mut rewritten = Vec::new();
     for entry in &configured {
         let Some((folder, _)) = stored_folders(std::slice::from_ref(entry), source).into_iter().next() else { continue };
-        let absolute = !from_untitled && entry["path"].as_str().is_none_or(|path| path.starts_with('/'));
+        let absolute = !from_untitled && entry["path"].as_str().is_none_or(|path| Path::new(path).has_root());
         rewritten.push(stored_folder(&folder.path, absolute, entry["name"].as_str(), target_folder));
     }
     let options = crate::json_edit::FormattingOptions { insert_spaces: false, tab_size: 4, eol: "\n".into() };
