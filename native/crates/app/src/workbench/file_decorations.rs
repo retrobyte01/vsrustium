@@ -22,7 +22,8 @@ impl Workbench {
             "$registerDecorationProvider" => decorations.register(handle),
             "$unregisterDecorationProvider" => decorations.unregister(handle),
             "$onDidChange" => {
-                let paths = args.get(1).and_then(Value::as_array).map(|uris| uris.iter().filter_map(|uri| uri["path"].as_str().map(str::to_owned)).collect());
+                let uri_path = |uri: &Value| if uri["scheme"].as_str() == Some("file") { Some(crate::uri::json_fs_path(uri)) } else { uri["path"].as_str().map(str::to_owned) };
+                let paths = args.get(1).and_then(Value::as_array).map(|uris| uris.iter().filter_map(uri_path).collect());
                 decorations.changed(handle, paths);
             }
             _ => {}

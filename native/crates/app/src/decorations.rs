@@ -55,7 +55,9 @@ pub struct Decorations {
 }
 
 fn key(path: &str) -> String {
-    path.to_lowercase()
+    let normalized = path.replace('\\', "/");
+    let normalized = normalized.strip_prefix('/').filter(|rest| rest.as_bytes().get(1) == Some(&b':') && rest.as_bytes()[0].is_ascii_alphabetic()).unwrap_or(&normalized);
+    normalized.to_lowercase()
 }
 
 impl Decorations {
@@ -234,5 +236,21 @@ mod tests {
         assert_eq!(decorations.take_requests().len(), 1);
         decorations.unregister(2);
         assert_eq!(decorations.decoration("/w/a.ts", false), None, "provider 1 is pending again");
+    }
+
+    #[test]
+    fn windows_paths_normalize_separators_and_bubble_to_folders() {
+        let mut decorations = Decorations::default();
+        decorations.register(1);
+        assert_eq!(decorations.decoration(r"C:\w\src\a.ts", false), None);
+        let requests = decorations.take_requests().remove(&1).unwrap();
+        let reply = [(requests[0].0.to_string(), json!([true, "Modified", "M", "gitDecoration.modifiedResourceForeground"]))].into_iter().collect();
+        decorations.answered(1, &requests, &Value::Object(reply));
+
+        assert!(decorations.decoration(r"C:\w\src\a.ts", false).is_some());
+        let folder = decorations.decoration(r"C:\w\src", true).expect("folder bubbles Windows child");
+        assert!(folder.bubbled);
+        decorations.changed(1, Some(vec!["/C:/w/src/a.ts".into()]));
+        assert_eq!(decorations.decoration(r"C:\w\src\a.ts", false), None, "changed URI invalidates Windows path");
     }
 }
