@@ -349,7 +349,7 @@ impl Workbench {
     /// historyWidgetKeybindingHint.ts `showHistoryKeybindingHint`: history.showPrevious and showNext are Up and Down.
     pub(super) fn show_history_keybinding_hint(&self) -> bool {
         let label = |command| self.keybindings.resolver.lookup_primary_keybinding(command, &self.context_keys).map(|item| crate::keybindings::label(&item.keybinding));
-        label("history.showPrevious").as_deref() == Some("↑") && label("history.showNext").as_deref() == Some("↓")
+        matches!(label("history.showPrevious").as_deref(), Some("↑" | "UpArrow")) && matches!(label("history.showNext").as_deref(), Some("↓" | "DownArrow"))
     }
     /// `SearchContext.ViewHasSomeCollapsibleKey`: some folder or file row of the results is expanded.
     pub(super) fn search_has_expanded_rows(&self) -> bool {
