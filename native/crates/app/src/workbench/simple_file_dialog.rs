@@ -96,7 +96,7 @@ impl Workbench {
     /// `getOptions` and `pickResource`.
     fn show_simple_file_dialog(&mut self, dialog: FileDialog, save: bool, reply: oneshot::Sender<Vec<PathBuf>>, window: &mut Window, cx: &mut Context<Self>) {
         let user_home = self.preferred_home().to_string_lossy().into_owned();
-        let true_home = std::env::var("HOME").unwrap_or_else(|_| user_home.clone());
+        let true_home = crate::home_dir_string().unwrap_or_else(|| user_home.clone());
         let default = dialog.default_path.as_ref().map_or(user_home, |path| path.to_string_lossy().into_owned());
         let mut home_dir = default.clone();
         let ext = extname(&home_dir);

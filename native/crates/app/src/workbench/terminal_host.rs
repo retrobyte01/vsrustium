@@ -218,7 +218,7 @@ impl Workbench {
     /// `getCwd` with `ignoreConfigurationCwd`: the workspace folder, else the home directory.
     fn terminal_cwd_without_setting(&self) -> PathBuf {
         let root = self.workspace().and_then(|workspace| workspace.folders.first()).map(|folder| folder.path.clone());
-        root.unwrap_or_else(|| std::env::var_os("HOME").map(PathBuf::from).unwrap_or_else(|| PathBuf::from("/")))
+        root.unwrap_or_else(|| crate::home_dir().unwrap_or_else(|| PathBuf::from("/")))
     }
 
     /// `_deserializeParentTerminal`: `{ parentTerminal }` or `{ splitActiveTerminal: true }` split beside it.
@@ -266,7 +266,7 @@ impl Workbench {
             return;
         }
         let scripts = self.app_root.join("src/vs/workbench/contrib/terminal/common/scripts");
-        let home = std::env::var("HOME").unwrap_or_default();
+        let home = crate::home_dir_string().unwrap_or_default();
         let user_zdotdir = launch.env.get("ZDOTDIR").cloned().unwrap_or(home);
         let user = std::env::var("USER").unwrap_or_default();
         // terminalProcess.ts: `${tmpdir}/${username}-${applicationName}-zsh`.

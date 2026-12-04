@@ -919,6 +919,10 @@ pub(crate) fn home_dir() -> Option<PathBuf> {
     std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE")).map(PathBuf::from)
 }
 
+pub(crate) fn home_dir_string() -> Option<String> {
+    home_dir().map(|path| path.to_string_lossy().into_owned())
+}
+
 fn default_user_data() -> anyhow::Result<PathBuf> {
     let home = home_dir().ok_or_else(|| anyhow::anyhow!("HOME or USERPROFILE is not set"))?;
     // Artur: all user data lives in ~/.vsrustium, product.json `dataFolderName`.

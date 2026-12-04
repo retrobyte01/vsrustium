@@ -777,7 +777,7 @@ impl Workbench {
     /// `getCwd`: `terminal.integrated.cwd` with its variables resolved, against the workspace folder, else the
     /// folder, else the home directory; one that fails to resolve is dropped (`_resolveCwd`).
     pub(super) fn terminal_initial_cwd(&self) -> PathBuf {
-        let home = std::env::var_os("HOME").map(PathBuf::from).unwrap_or_else(|| PathBuf::from("/"));
+        let home = crate::home_dir().unwrap_or_else(|| PathBuf::from("/"));
         let root = self.workspace().and_then(|workspace| workspace.folders.first()).map(|folder| folder.path.clone());
         let configured = self.setting("terminal.integrated.cwd").as_str().filter(|cwd| !cwd.is_empty()).map(str::to_owned);
         let resolved = configured.and_then(|cwd| match self.resolve_variables(&Value::String(cwd), root.clone()) {
@@ -1420,7 +1420,7 @@ impl Workbench {
         let workspace = self.workspace();
         let launch_folder = workspace.and_then(|workspace| workspace.folders.iter().filter(|folder| instance.launch.cwd.starts_with(&folder.path)).max_by_key(|folder| folder.path.as_os_str().len()));
         let workspace_folder = launch_folder.map(|folder| folder.path.clone()).or_else(|| self.last_active_workspace_root().map(std::path::PathBuf::from));
-        let user_home = std::env::var("HOME").unwrap_or_default();
+        let user_home = crate::home_dir_string().unwrap_or_default();
         let input = crate::terminal::label::LabelInput {
             process: &instance.process_title,
             sequence: instance.sequence_title.as_deref(),

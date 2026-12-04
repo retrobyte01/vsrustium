@@ -854,8 +854,8 @@ impl Workbench {
     /// The home folder as `~` (labelService `tildify`).
     pub(super) fn tildify(&self, path: &Path) -> String {
         let text = path.to_string_lossy().into_owned();
-        match std::env::var("HOME") {
-            Ok(home) if !home.is_empty() && text.starts_with(&home) => format!("~{}", &text[home.len()..]),
+        match crate::home_dir_string() {
+            Some(home) if !home.is_empty() && text.starts_with(&home) => format!("~{}", &text[home.len()..]),
             _ => text,
         }
     }

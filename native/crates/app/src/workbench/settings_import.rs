@@ -172,7 +172,7 @@ impl Workbench {
 }
 
 fn import_sources() -> Vec<Source> {
-    let home = std::path::PathBuf::from(std::env::var_os("HOME").unwrap_or_default());
+    let home = crate::home_dir().unwrap_or_default();
     settings_import::sources(&home)
 }
 
