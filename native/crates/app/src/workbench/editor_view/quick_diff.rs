@@ -268,7 +268,7 @@ impl Workbench {
     fn quick_diff_providers(&self, scheme: &str, path: &std::path::Path) -> Vec<Provider> {
         let mut providers = Vec::new();
         for provider in &self.scm.model.providers {
-            let root = provider.root_uri["path"].as_str().map(PathBuf::from);
+            let root = (!provider.root_uri.is_null()).then(|| PathBuf::from(crate::uri::json_fs_path(&provider.root_uri)));
             let features = [(provider.has_quick_diff_provider, QuickDiffKind::Primary, "quickDiffProvider", &provider.quick_diff_label), (provider.has_secondary_quick_diff_provider, QuickDiffKind::Secondary, "secondaryQuickDiffProvider", &provider.secondary_quick_diff_label)];
             for (enabled, kind, suffix, label) in features {
                 if enabled {
