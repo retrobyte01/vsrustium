@@ -711,6 +711,6 @@ mod tests {
                 let _ = workbench.execute_command(&format!("workbench.action.activityBar.togglePinned.{id}"), Vec::new(), window, cx);
             });
         }
-        assert_eq!(right_click_activity_bar(&workbench, cx)[0], ("Explorer".to_owned(), false, true, Some("⇧⌘E".to_owned())), "the last pinned container stays");
+        assert_eq!(right_click_activity_bar(&workbench, cx)[0], ("Explorer".to_owned(), false, true, Some(keys[0].to_owned())), "the last pinned container stays");
     }
 }
