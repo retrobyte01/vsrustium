@@ -227,18 +227,19 @@ fn keys_define_a_keybinding_that_lands_in_keybindings_json(cx: &mut TestAppConte
     assert_eq!(workbench.read_with(cx, |workbench, _| workbench.keybindings_editor.selected), Some(0));
     cx.simulate_keystrokes("enter");
     assert!(workbench.read_with(cx, |workbench, _| workbench.keybindings_editor.define.is_some()), "Enter opens the define widget");
+    let chord = if matches!(crate::keybindings::OS, crate::keybindings::Os::Windows) { "ctrl+k ctrl+j" } else { "cmd+k cmd+j" };
     cx.simulate_keystrokes(&crate::keybindings::primary_keys("secondary-k secondary-j"));
-    assert_eq!(workbench.read_with(cx, |workbench, _| workbench.keybindings_editor.define.as_ref().unwrap().chords.clone()), parse_keybinding("cmd+k cmd+j"));
+    assert_eq!(workbench.read_with(cx, |workbench, _| workbench.keybindings_editor.define.as_ref().unwrap().chords.clone()), parse_keybinding(chord));
     cx.simulate_keystrokes("enter");
     cx.run_until_parked();
     let written = std::fs::read_to_string(&file).unwrap();
-    assert!(written.contains("\"key\": \"cmd+k cmd+j\"") && written.contains("\"command\": \"workbench.action.clearCommandHistory\""), "{written}");
-    assert_eq!(workbench.read_with(cx, |workbench, _| workbench.keybindings_editor.entries[0].row.keybinding.clone()), parse_keybinding("cmd+k cmd+j"));
+    assert!(written.contains(&format!("\"key\": \"{chord}\"")) && written.contains("\"command\": \"workbench.action.clearCommandHistory\""), "{written}");
+    assert_eq!(workbench.read_with(cx, |workbench, _| workbench.keybindings_editor.entries[0].row.keybinding.clone()), parse_keybinding(chord));
 
     // Cmd+Backspace (Delete outside macOS) removes it; the list keys move through the rows, Escape in the table closes the modal.
     cx.simulate_keystrokes(if matches!(crate::keybindings::OS, crate::keybindings::Os::Macintosh) { "cmd-backspace" } else { "delete" });
     cx.run_until_parked();
-    assert!(!std::fs::read_to_string(&file).unwrap().contains("cmd+k cmd+j"));
+    assert!(!std::fs::read_to_string(&file).unwrap().contains(chord));
     search(&workbench, "workbench.action", cx);
     workbench.update_in(cx, |workbench, window, cx| drop(workbench.execute_command("keybindings.editor.focusKeybindings", Vec::new(), window, cx)));
     cx.simulate_keystrokes("home down down up");
