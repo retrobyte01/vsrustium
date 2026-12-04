@@ -37,10 +37,15 @@ fn keys_the_layout_cannot_type_are_errors_and_odd_spellings_info() {
         key_mark("cmd+nokey", &us),
         Some((true, "You won't be able to produce this key combination under your current keyboard layout.".into()))
     );
+    assert_eq!(
+        key_mark("cmd+nokey", &json!({})),
+        Some((true, "You won't be able to produce this key combination under your current keyboard layout.".into()))
+    );
     // German: no key types `;` on its own, the semicolon is Shift+Comma.
     let german = json!({ "Comma": { "value": ",", "withShift": ";", "withAltGr": "", "withShiftAltGr": "" } });
     // `;` is Shift+Comma there, so the key string is not what the layout shows (`isWYSIWYG` false).
-    assert_eq!(key_mark("cmd+;", &german), Some((false, "**⇧⌘,** for your current keyboard layout.".into())));
+    let expected_german = if matches!(crate::keybindings::OS, crate::keybindings::Os::Macintosh) { "**⇧⌘,** for your current keyboard layout." } else { "**Shift+Windows+,** for your current keyboard layout." };
+    assert_eq!(key_mark("cmd+;", &german), Some((false, expected_german.into())));
     assert_eq!(key_mark("cmd+[", &german).map(|(error, _)| error), Some(true));
     assert_eq!(key_mark("cmd+oem_1", &us).map(|(error, _)| error), Some(false), "abnt_ and oem_ names are always info");
 }
@@ -145,7 +150,8 @@ fn define_keybinding_inserts_a_rule_into_the_user_keybindings_json(cx: &mut Test
     cx.simulate_keystrokes(&crate::keybindings::primary_keys("secondary-u enter"));
     let text = workbench.read_with(cx, |workbench, _| workbench.editors.active().unwrap().document().lines.join("\n"));
     // SmartSnippetInserter puts it right after `[`; the snippet's tabs become the file's 4 spaces.
-    assert_eq!(text, "[{\n    \"key\": \"cmd+u\",\n    \"command\": \"commandId\",\n    \"when\": \"editorTextFocus\"\n}\n]");
+    let recorded = if matches!(crate::keybindings::OS, crate::keybindings::Os::Windows) { "ctrl+u" } else { "cmd+u" };
+    assert_eq!(text, format!("[{{\n    \"key\": \"{recorded}\",\n    \"command\": \"commandId\",\n    \"when\": \"editorTextFocus\"\n}}\n]"));
     assert!(!workbench.read_with(cx, |workbench, _| workbench.define_widget_shown(true)));
     let _ = std::fs::remove_dir_all(&dir);
 }

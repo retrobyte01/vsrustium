@@ -42,7 +42,7 @@ pub struct KeybindingMark {
 pub fn key_mark(key: &str, raw_mapping: &Value) -> Option<(bool, String)> {
     let chords = keybindings::parse_keybinding(key);
     let unproducible = Some((true, "You won't be able to produce this key combination under your current keyboard layout.".into()));
-    if chords.is_empty() {
+    if chords.is_empty() || chords.iter().any(|chord| chord.key == 0) {
         return unproducible;
     }
     let (label, user_settings_label, wysiwyg) = match keyboard_mapper::for_layout(&Value::Null, raw_mapping, false, false) {
