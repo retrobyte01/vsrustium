@@ -515,6 +515,21 @@ fn copy_across(fs: &mut impl FileSystem, source: &Resource, target: &Resource) -
     Ok(())
 }
 
+/// `std::fs::canonicalize` without the Windows `\\?\` verbatim drive prefix (`\\?\C:\...` -> `C:\...`),
+/// so workspace roots and open files still match OS paths and UNC allowlist checks.
+pub fn canonicalize(path: &std::path::Path) -> std::io::Result<std::path::PathBuf> {
+    Ok(strip_verbatim_drive(std::fs::canonicalize(path)?))
+}
+
+fn strip_verbatim_drive(path: std::path::PathBuf) -> std::path::PathBuf {
+    let text = path.to_string_lossy();
+    let bytes = text.as_bytes();
+    if bytes.len() >= 7 && bytes.starts_with(br"\\?\") && bytes[4].is_ascii_alphabetic() && bytes[5] == b':' && bytes[6] == b'\\' {
+        return std::path::PathBuf::from(&text[4..]);
+    }
+    path
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -696,5 +711,12 @@ mod tests {
         assert_eq!(Resource::file(r"C:\").basename(), "");
         assert!(Resource::file(r"C:\w\src\main.ts").is_equal_or_below(&Resource::file("c:/w/src"), true));
         assert!(Resource::file(r"C:\w").is_equal_or_below(&Resource::file(r"C:\"), false));
+    }
+
+    #[test]
+    fn canonicalize_strips_windows_verbatim_drive_prefix_only() {
+        assert_eq!(strip_verbatim_drive(std::path::PathBuf::from(r"\\?\C:\Users\me")), std::path::PathBuf::from(r"C:\Users\me"));
+        assert_eq!(strip_verbatim_drive(std::path::PathBuf::from(r"\\?\UNC\server\share\a")), std::path::PathBuf::from(r"\\?\UNC\server\share\a"));
+        assert_eq!(strip_verbatim_drive(std::path::PathBuf::from("/private/var/a")), std::path::PathBuf::from("/private/var/a"));
     }
 }

@@ -125,7 +125,7 @@ impl Watcher {
     pub fn watch(&mut self, id: u64, path: &Path, recursive: bool, excludes: &[String]) -> notify::Result<()> {
         // parseWatcherPatterns: relative to the watched path, ignoring case as macOS does.
         let excludes = excludes.iter().map(|pattern| glob::parse(pattern, glob::Options { ignore_case: true, ..glob::Options::default() })).collect();
-        let real_root = std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
+        let real_root = crate::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
         let mode = if recursive { RecursiveMode::Recursive } else { RecursiveMode::NonRecursive };
         self.fs_events.watch(path, mode)?;
         self.watches.lock().unwrap().insert(id, Watch { root: path.to_path_buf(), real_root, recursive, excludes });

@@ -449,7 +449,7 @@ fn explorer_rows_show_their_coverage(cx: &mut TestAppContext) {
     std::fs::create_dir_all(dir.join("src")).unwrap();
     std::fs::write(dir.join("src/a.js"), "").unwrap();
     std::fs::write(dir.join("b.js"), "").unwrap();
-    let dir = dir.canonicalize().unwrap();
+    let dir = files::canonicalize(&dir).unwrap();
     let (sender, _host) = std::sync::mpsc::channel();
     let folder = config::workspace::Workspace::folder(dir.clone());
     let user = std::env::temp_dir().join(format!("vsrustium-explorer-coverage-user-{}", std::process::id()));

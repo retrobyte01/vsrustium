@@ -23,7 +23,7 @@ fn explorer_rows_ask_each_provider_once_and_show_the_answer(cx: &mut TestAppCont
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(dir.join("src")).unwrap();
     std::fs::write(dir.join("src/a.ts"), "").unwrap();
-    let dir = dir.canonicalize().unwrap();
+    let dir = files::canonicalize(&dir).unwrap();
     let (sender, receiver) = std::sync::mpsc::channel();
     let folder = Workspace::folder(dir.clone());
     let (workbench, cx) = cx.add_window_view(|_, cx| Workbench::new(theme, app_root, Some(folder), Languages::new(&[]), crate::default_settings(), HostSync::new(sender), cx));
@@ -69,7 +69,7 @@ fn an_answer_redraws_the_side_bar_alone(cx: &mut TestAppContext) {
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
     std::fs::write(dir.join("a.ts"), "").unwrap();
-    let dir = dir.canonicalize().unwrap();
+    let dir = files::canonicalize(&dir).unwrap();
     let (sender, receiver) = std::sync::mpsc::channel();
     let folder = Workspace::folder(dir.clone());
     let (workbench, cx) = cx.add_window_view(|_, cx| Workbench::new(theme, app_root, Some(folder), Languages::new(&[]), crate::default_settings(), HostSync::new(sender), cx));

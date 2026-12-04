@@ -677,7 +677,7 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("code-gpui-quick-diff-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
-        let file = dir.canonicalize().unwrap().join("a.txt");
+        let file = files::canonicalize(&dir).unwrap().join("a.txt");
         std::fs::write(&file, text).unwrap();
         let (sender, _receiver) = std::sync::mpsc::channel();
         let settings = std::sync::Arc::new(std::sync::Mutex::new(config::service::Settings::load(config::registry::Registry::with_extensions(&[]), dir.join("User"), None)));

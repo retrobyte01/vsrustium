@@ -44,7 +44,7 @@ fn policies_read_from_the_bundle_preferences_by_their_setting_type() {
 #[test]
 fn a_file_written_under_the_watched_folder_reports_a_change_even_when_the_folder_came_later() {
     // FSEvents reports real paths: the temp dir sits behind the /var -> /private/var link.
-    let root = std::env::temp_dir().canonicalize().unwrap().join(format!("policy-watch-{}", std::process::id()));
+    let root = files::canonicalize(&std::env::temp_dir()).unwrap().join(format!("policy-watch-{}", std::process::id()));
     let folder = root.join("Managed Preferences");
     let _ = std::fs::remove_dir_all(&root);
     std::fs::create_dir_all(&root).unwrap();
