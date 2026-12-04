@@ -62,7 +62,7 @@ impl Workbench {
         for list in [&mut logs, &mut extension_logs, &mut user_logs] {
             list.sort_by(|a, b| crate::command_palette::locale_compare(&a.label, &b.label));
         }
-        let output_path = Uri::from_json(&arg["outputPath"]).ok().map(|uri| PathBuf::from(uri.path));
+        let output_path = Uri::from_json(&arg["outputPath"]).ok().filter(|uri| uri.scheme == "file").map(|uri| PathBuf::from(uri.fs_path()));
         if let Some(requested) = arg["outputChannelIds"].as_array() {
             let requested: Vec<String> = requested.iter().filter_map(Value::as_str).map(|id| id.trim().to_lowercase()).collect();
             let all = requested.iter().any(|id| id == "*");

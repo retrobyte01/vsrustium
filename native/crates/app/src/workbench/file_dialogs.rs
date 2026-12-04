@@ -177,7 +177,7 @@ impl Workbench {
 /// `_convertOpenOptions` and `_convertSaveOptions`: the label, title, default URI and the `{ name: extensions }` filters.
 fn api_dialog(options: &Value, label_key: &str) -> FileDialog {
     let text = |key: &str| options[key].as_str().filter(|text| !text.is_empty()).map(str::to_owned);
-    let default_path = Uri::from_json(&options["defaultUri"]).ok().filter(|_| options["defaultUri"].is_object()).map(|uri| PathBuf::from(uri.path));
+    let default_path = Uri::from_json(&options["defaultUri"]).ok().filter(|_| options["defaultUri"].is_object()).map(|uri| PathBuf::from(uri.fs_path()));
     let mut filters = Vec::new();
     for (name, extensions) in options["filters"].as_object().into_iter().flatten() {
         let extensions = extensions.as_array().into_iter().flatten().filter_map(Value::as_str).map(str::to_owned).collect();
