@@ -974,6 +974,11 @@ fn now_ms() -> i64 {
 fn same_resource(a: &Value, b: &Value) -> bool {
     let part = |uri: &Value, key: &str| uri[key].as_str().unwrap_or_default().to_string();
     let same = |key: &str| part(a, key) == part(b, key);
+    let fs = |uri: &Value| crate::uri::fs_path("file", &part(uri, "authority"), &part(uri, "path"));
+    let same_fs = || {
+        let (fa, fb) = (fs(a), fs(b));
+        if cfg!(windows) { fa.eq_ignore_ascii_case(&fb) } else { fa == fb }
+    };
     let file_like = |uri: &Value| matches!(uri["scheme"].as_str(), Some("file" | "git"));
-    (same("scheme") && same("authority") && same("path") && same("query")) || (same("path") && file_like(a) && file_like(b))
+    (same("scheme") && same("authority") && same("path") && same("query")) || (file_like(a) && file_like(b) && same_fs())
 }
