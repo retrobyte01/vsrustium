@@ -168,7 +168,7 @@ impl Workbench {
                 self.notebook_views.restores.push(NotebookRestore { group: self.editors.id, index, preview, sticky: is_sticky(index), active: active == Some(index as u64), input });
                 continue;
             }
-            let path = value["resourceJSON"]["path"].as_str().map(PathBuf::from);
+            let path = super::super::host_requests::uri_parts(&value["resourceJSON"]).ok().map(|(_, path)| path);
             let document = match (editor["id"].as_str(), path) {
                 // A file deleted since is left out, as `FileEditorInput` would show its error placeholder.
                 (Some(FILE_EDITOR_INPUT), Some(path)) => match self.read_document(value["resourceJSON"]["scheme"].as_str().unwrap_or("file"), &path) {

@@ -164,7 +164,10 @@ impl Workbench {
                 continue;
             }
             let scheme = backup.resource.scheme.clone();
-            let model_path = PathBuf::from(&backup.resource.path);
+            let model_path = match scheme.as_str() {
+                "file" if cfg!(windows) => PathBuf::from(backup.resource.fs_path()),
+                _ => PathBuf::from(&backup.resource.path),
+            };
             match self.editors.model(&scheme, &model_path) {
                 Some(model) if model.is_dirty() => continue,
                 Some(_) => {}

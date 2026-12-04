@@ -254,7 +254,7 @@ fn a_dirty_notebook_backs_up_through_its_serializer_and_opens_from_its_backup(cx
         let backups = backups::list(&home);
         assert_eq!(backups.len(), 1);
         let backup = backups::resolve(&backups[0]).unwrap();
-        assert_eq!((backup.resource, backup.type_id.as_str(), backup.content.as_slice()), (uri.clone(), "notebook/test-notebook/test-notebook", b"BACKUP".as_slice()));
+        assert_eq!((backup.resource.to_string(false), backup.type_id.as_str(), backup.content.as_slice()), (uri.to_string(false), "notebook/test-notebook/test-notebook", b"BACKUP".as_slice()));
         assert_eq!(backup.meta.unwrap()["size"], 5, "the file's stat");
 
         let shut_down = Rc::new(Cell::new(false));

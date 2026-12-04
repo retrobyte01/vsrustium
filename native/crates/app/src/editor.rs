@@ -207,7 +207,14 @@ impl TextDocument {
 
     /// uriIdentityService.ts `extUri.isEqual` for the disk, which has no PathCaseSensitive: a path in any case.
     pub fn is_on_disk(&self, scheme: &str, path: &Path) -> bool {
-        self.scheme == scheme && on_disk(scheme) && self.path.to_string_lossy().to_lowercase() == path.to_string_lossy().to_lowercase()
+        if self.scheme != scheme || !on_disk(scheme) {
+            return false;
+        }
+        let key = |p: &Path| {
+            let text = p.to_string_lossy().to_lowercase();
+            if cfg!(windows) { text.replace('\\', "/") } else { text }
+        };
+        key(&self.path) == key(path)
     }
 
     pub fn name(&self) -> String {
@@ -1381,11 +1388,11 @@ impl EditorGroup {
 
     /// The model of `scheme`/`path`, in an editor of any group or not; the active group's editor first.
     pub fn model(&self, scheme: &str, path: &Path) -> Option<&OpenEditor> {
-        self.all_editors().find(|editor| editor.document().is(scheme, path))
+        self.all_editors().find(|editor| editor.document().is(scheme, path) || (cfg!(windows) && editor.document().is_on_disk(scheme, path)))
     }
 
     pub fn model_mut(&mut self, scheme: &str, path: &Path) -> Option<&mut OpenEditor> {
-        self.all_editors_mut().find(|editor| editor.document().is(scheme, path))
+        self.all_editors_mut().find(|editor| editor.document().is(scheme, path) || (cfg!(windows) && editor.document().is_on_disk(scheme, path)))
     }
 
     /// The tabs of every group, the active group's first; `editors` holds the active group's alone.
