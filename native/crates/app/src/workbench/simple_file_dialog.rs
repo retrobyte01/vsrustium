@@ -95,9 +95,9 @@ impl Workbench {
 
     /// `getOptions` and `pickResource`.
     fn show_simple_file_dialog(&mut self, dialog: FileDialog, save: bool, reply: oneshot::Sender<Vec<PathBuf>>, window: &mut Window, cx: &mut Context<Self>) {
-        let user_home = self.preferred_home().to_string_lossy().into_owned();
-        let true_home = crate::home_dir_string().unwrap_or_else(|| user_home.clone());
-        let default = dialog.default_path.as_ref().map_or(user_home, |path| path.to_string_lossy().into_owned());
+        let user_home = remote_uri_from(&self.preferred_home().to_string_lossy());
+        let true_home = crate::home_dir_string().map(|home| remote_uri_from(&home)).unwrap_or_else(|| user_home.clone());
+        let default = dialog.default_path.as_ref().map_or(user_home, |path| remote_uri_from(&path.to_string_lossy()));
         let mut home_dir = default.clone();
         let ext = extname(&home_dir);
         let mut trailing = None;
@@ -211,7 +211,7 @@ impl Workbench {
         if let Some(Owner::SimpleFileDialog(state)) = self.quick_inputs.owner_mut(id)
             && let Some(reply) = state.reply.take()
         {
-            let _ = reply.send(paths.iter().map(|path| PathBuf::from(remove_trailing_separator(&add_trailing_separator(path)))).collect());
+            let _ = reply.send(paths.iter().map(|path| PathBuf::from(remove_trailing_separator(&add_trailing_separator(path))).components().collect()).collect());
         }
         self.hide_quick_input_by_id(id, window, cx);
         self.quick_inputs.remove(id);
@@ -779,12 +779,41 @@ fn locale_compare(one: &str, two: &str) -> std::cmp::Ordering {
     one.to_lowercase().cmp(&two.to_lowercase()).then_with(|| two.cmp(one))
 }
 
+fn is_drive_path(path: &str) -> bool {
+    let bytes = path.as_bytes();
+    bytes.len() >= 2 && bytes[0].is_ascii_alphabetic() && bytes[1] == b':'
+}
+
+fn unc_root(slash_path: &str) -> Option<(&str, &str)> {
+    let rest = slash_path.strip_prefix("//")?;
+    let (server, tail) = rest.split_once('/').filter(|(server, _)| !server.is_empty())?;
+    let share_len = tail.find('/').unwrap_or(tail.len());
+    if share_len == 0 {
+        return None;
+    }
+    let root_len = 2 + server.len() + 1 + share_len;
+    Some((&slash_path[..root_len], &slash_path[root_len..]))
+}
+
+fn is_unc_path(path: &str) -> bool {
+    path.starts_with("\\\\") || (cfg!(windows) && path.starts_with("//"))
+}
+
+fn is_root_path(path: &str) -> bool {
+    let trimmed = path.trim_end_matches(['/', '\\']);
+    if trimmed.is_empty() {
+        return path.starts_with('/') || path.starts_with('\\');
+    }
+    (is_drive_path(trimmed) && trimmed.len() == 2)
+        || (is_unc_path(path) && unc_root(&trimmed.replace('\\', "/")).is_some_and(|(_, rest)| rest.is_empty()))
+}
+
 fn ends_with_slash(path: &str) -> bool {
     path.ends_with('/') || path.ends_with('\\')
 }
 
 fn trim_trailing_slash(path: &str) -> String {
-    match char_len(path) > 1 && ends_with_slash(path) {
+    match !is_root_path(path) && char_len(path) > 1 && ends_with_slash(path) {
         true => path[..path.len() - 1].to_owned(),
         false => path.to_owned(),
     }
@@ -812,28 +841,69 @@ fn basename_with_trailing_slash(full_path: &str) -> String {
     child.chars().skip(char_len(&parent)).collect()
 }
 
-/// `remoteUriFrom` for `file`: `URI.file` of the path with forward slashes.
+/// `remoteUriFrom` for `file`: local path with forward slashes (preserving drive letters and UNC roots).
 fn remote_uri_from(path: &str) -> String {
-    let path = if path.starts_with("\\\\") { path.to_owned() } else { path.replace('\\', "/") };
-    if path.starts_with('/') { path } else { format!("/{path}") }
+    if let Some(unc) = path.strip_prefix("\\\\") {
+        let mut normalized = format!("//{}", unc.replace('\\', "/"));
+        if let Some((_, rest)) = unc_root(&normalized)
+            && rest.is_empty()
+            && !normalized.ends_with('/')
+        {
+            normalized.push('/');
+        }
+        return normalized;
+    }
+    let path = path.replace('\\', "/");
+    if is_drive_path(&path) {
+        if path.len() == 2 { format!("{path}/") } else { path }
+    } else if path.starts_with('/') {
+        path
+    } else {
+        format!("/{path}")
+    }
 }
 
-/// `resources.dirname`: POSIX `dirname`, the trailing slash ignored.
+/// `resources.dirname`: parent path with trailing slashes ignored.
 fn dirname(path: &str) -> String {
-    let trimmed = path.trim_end_matches('/');
+    let normalized = path.replace('\\', "/");
+    let trimmed = normalized.trim_end_matches('/');
     if trimmed.is_empty() {
-        return if path.starts_with('/') { "/".into() } else { ".".into() };
+        return if normalized.starts_with('/') { "/".into() } else { ".".into() };
+    }
+    if is_unc_path(path)
+        && let Some((root, rest)) = unc_root(trimmed)
+    {
+        return match rest.rfind('/') {
+            Some(0) | None => format!("{root}/"),
+            Some(index) => format!("{root}{}", &rest[..index]),
+        };
+    }
+    if is_drive_path(trimmed) {
+        return match trimmed.rfind('/') {
+            Some(2) | None => format!("{}/", &trimmed[..2]),
+            Some(index) => {
+                let parent = trimmed[..index].trim_end_matches('/');
+                if parent.len() == 2 { format!("{parent}/") } else { parent.to_owned() }
+            }
+        };
     }
     match trimmed.rfind('/') {
         Some(0) => "/".into(),
-        Some(index) => trimmed[..index].trim_end_matches('/').to_owned(),
+        Some(index) => {
+            let parent = trimmed[..index].trim_end_matches('/');
+            if parent.is_empty() { "/".into() } else { parent.to_owned() }
+        }
         None => ".".into(),
     }
 }
 
-/// `resources.basename`: POSIX `basename`, the trailing slash ignored.
+/// `resources.basename`: last path component with trailing slashes ignored.
 fn basename(path: &str) -> String {
-    let trimmed = path.trim_end_matches('/');
+    let normalized = path.replace('\\', "/");
+    let trimmed = normalized.trim_end_matches('/');
+    if is_root_path(path) {
+        return String::new();
+    }
     trimmed.rsplit('/').next().unwrap_or_default().to_owned()
 }
 
@@ -847,11 +917,11 @@ fn extname(path: &str) -> String {
 }
 
 fn has_trailing_separator(path: &str) -> bool {
-    path.len() > 1 && path.ends_with('/')
+    !is_root_path(path) && path.len() > 1 && ends_with_slash(path)
 }
 
 fn add_trailing_separator(path: &str) -> String {
-    match path == "/" || has_trailing_separator(path) {
+    match ends_with_slash(path) {
         true => path.to_owned(),
         false => format!("{path}/"),
     }
@@ -864,53 +934,77 @@ fn remove_trailing_separator(path: &str) -> String {
     }
 }
 
-/// `resources.joinPath`: POSIX `join`, normalized, the trailing slash kept.
+/// `resources.joinPath`: join and normalize `.` and `..`, keeping any trailing slash.
 fn join_path(base: &str, fragment: &str) -> String {
     match fragment.is_empty() {
         true => normalize(base),
-        false => normalize(&format!("{base}/{fragment}")),
+        false => {
+            let joined = match (ends_with_slash(base), fragment.starts_with(['/', '\\'])) {
+                (true, true) => format!("{base}{}", fragment.trim_start_matches(['/', '\\'])),
+                (true, false) | (false, true) => format!("{base}{fragment}"),
+                (false, false) => format!("{base}/{fragment}"),
+            };
+            normalize(&joined)
+        }
     }
 }
 
-/// POSIX `normalize` of an absolute path: `.` and `..` resolved, a trailing slash kept.
+/// Normalizes an absolute path: `.` and `..` resolved (clamped at root), trailing slash kept.
 fn normalize(path: &str) -> String {
+    let slash = path.replace('\\', "/");
+    let (prefix, rest) = if is_unc_path(path)
+        && let Some((root, rest)) = unc_root(&slash)
+    {
+        (root, rest)
+    } else if is_drive_path(&slash) {
+        (&slash[..2], &slash[2..])
+    } else {
+        ("", slash.as_str())
+    };
     let mut segments: Vec<&str> = Vec::new();
-    for segment in path.split('/') {
+    for segment in rest.split('/') {
         match segment {
             "" | "." => {}
             ".." => _ = segments.pop(),
             _ => segments.push(segment),
         }
     }
-    let mut result = format!("/{}", segments.join("/"));
-    if path.ends_with('/') && !segments.is_empty() {
+    let mut result = format!("{prefix}/{}", segments.join("/"));
+    if ends_with_slash(path) && !segments.is_empty() {
         result.push('/');
     }
     result
 }
 
-/// POSIX `relative` between absolute paths.
+/// `relative` between absolute paths.
 fn relative_path(from: &str, to: &str) -> String {
     let (from, to) = (normalize(from), normalize(to));
     let from: Vec<&str> = from.split('/').filter(|segment| !segment.is_empty()).collect();
     let to: Vec<&str> = to.split('/').filter(|segment| !segment.is_empty()).collect();
-    let common = from.iter().zip(&to).take_while(|(one, two)| one == two).count();
+    let common = from
+        .iter()
+        .zip(&to)
+        .enumerate()
+        .take_while(|(index, (one, two))| one == two || (*index == 0 && is_drive_path(one) && one.eq_ignore_ascii_case(two)))
+        .count();
     let mut parts = vec![".."; from.len() - common];
     parts.extend(&to[common..]);
     parts.join("/")
 }
 
 fn is_equal_or_parent_ignore_case(base: &str, parent_candidate: &str) -> bool {
+    let base = base.replace('\\', "/");
+    let parent_candidate = parent_candidate.replace('\\', "/");
     if base == parent_candidate {
         return true;
     }
-    if char_len(parent_candidate) > char_len(base) || !starts_with_ignore_case(base, parent_candidate) {
+    if char_len(&parent_candidate) > char_len(&base) || !starts_with_ignore_case(&base, &parent_candidate) {
         return false;
     }
-    if char_len(parent_candidate) == char_len(base) {
+    if char_len(&parent_candidate) == char_len(&base) {
         return true;
     }
-    let mut separator_offset = char_len(parent_candidate);
+    let mut separator_offset = char_len(&parent_candidate);
     if parent_candidate.ends_with('/') {
         separator_offset -= 1;
     }

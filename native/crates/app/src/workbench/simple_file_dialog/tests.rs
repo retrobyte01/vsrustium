@@ -55,7 +55,7 @@ fn the_simple_dialog_lists_a_folder_and_picks_a_typed_file(cx: &mut gpui::TestAp
     std::fs::write(dir.join("a.txt"), "").unwrap();
     std::fs::write(dir.join(".hidden"), "").unwrap();
     std::fs::write(dir.join("sub/f.txt"), "").unwrap();
-    let folder = dir.to_string_lossy().into_owned();
+    let folder = dir.to_string_lossy().replace('\\', "/");
     let settings = std::env::temp_dir().join(format!("code-gpui-simple-dialog-settings-{}", std::process::id()));
     let (workbench, cx) = workbench(&settings, cx);
 
@@ -92,4 +92,15 @@ fn paths_split_and_join_as_posix_uris() {
     assert_eq!(basename_with_trailing_slash("/a/b/"), "b/");
     assert!(is_equal_or_parent_ignore_case("/A/b", "/a"));
     assert_eq!(root("/a/b"), "/");
+    assert_eq!(remote_uri_from("C:\\a\\b"), "C:/a/b");
+    assert_eq!(remote_uri_from("C:"), "C:/");
+    assert_eq!(dirname("C:\\a\\b\\"), "C:/a");
+    assert_eq!(dirname("C:\\a"), "C:/");
+    assert_eq!(dirname("C:\\"), "C:/");
+    assert_eq!(basename("C:\\a\\b\\"), "b");
+    assert_eq!(basename("C:\\"), "");
+    assert_eq!(join_path("C:\\a\\b\\", "../c"), "C:/a/c");
+    assert_eq!(join_path("C:\\a\\", "../.."), "C:/");
+    assert_eq!(relative_path("C:/a/b", "c:/a/c/d"), "../c/d");
+    assert_eq!(root("C:\\a\\b"), "C:/");
 }
