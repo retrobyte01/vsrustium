@@ -35,6 +35,8 @@ jobs:
         working-directory: native
       - id: package
         if: steps.build.outcome == 'success'
+        env:
+          ARCH: ${{ matrix.arch }}
         run: bun port/tools/package-windows
       # Every failing test in one run, not only the first failing binary's.
       # Expected red until M24 Windows closes its test gaps (port/ledger.md).

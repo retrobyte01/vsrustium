@@ -15,7 +15,7 @@ if (process.platform !== 'win32') {
 	throw new Error('package-windows runs on Windows; macOS builds are port/tools/package-app, Linux builds are port/tools/package-linux');
 }
 const platform = 'win32';
-const arch = process.env.ARCH ?? (process.arch === 'arm64' ? 'arm64' : 'x64');
+const arch = process.env.ARCH ?? (process.env.PROCESSOR_ARCHITECTURE === 'ARM64' || process.arch === 'arm64' ? 'arm64' : 'x64');
 if (arch !== 'arm64' && arch !== 'x64') {
 	throw new Error(`ARCH must be arm64 or x64, not ${arch}`);
 }
@@ -35,7 +35,7 @@ const cmdTemplate = join(vscodeSrc, 'resources/win32/bin/code.cmd');
 if (existsSync(cmdTemplate)) {
 	const shellCommand = readFileSync(cmdTemplate, 'utf8')
 		.replaceAll('@@APPNAME@@', name)
-		.replaceAll('@@NAME@@', product.nameShort)
+		.replaceAll('@@NAME@@', name)
 		.replaceAll('@@PRODNAME@@', product.nameLong);
 	mkdirSync(join(out, 'bin'), { recursive: true });
 	writeFileSync(join(out, 'bin', `${name}.cmd`), shellCommand);
