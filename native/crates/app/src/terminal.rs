@@ -232,18 +232,18 @@ impl TerminalInstance {
             statuses: Vec::new(),
             cursor_initialized: false,
         };
-        let receiver = instance.spawn(cols, rows);
+        let receiver = instance.spawn(cols, rows, None);
         (instance, receiver)
     }
 
     /// The launch's process in a PTY; an extension pty has none.
-    fn spawn(&mut self, cols: u16, rows: u16) -> Option<UnboundedReceiver<PtyEvent>> {
+    fn spawn(&mut self, cols: u16, rows: u16, inherit_cursor: Option<(u16, u16)>) -> Option<UnboundedReceiver<PtyEvent>> {
         if self.launch.extension_pty {
             return None;
         }
         let (sender, receiver) = unbounded();
         let launch = &self.launch;
-        match Pty::spawn(&launch.executable, &launch.args, &launch.cwd, &launch.env, cols, rows, sender) {
+        match Pty::spawn(&launch.executable, &launch.args, &launch.cwd, &launch.env, cols, rows, sender, inherit_cursor) {
             Ok(pty) => {
                 self.pid = Some(pty.pid);
                 self.pty = Some(pty);
@@ -272,7 +272,9 @@ impl TerminalInstance {
         self.launched = Instant::now();
         let previous = std::mem::take(&mut self.launch);
         self.launch = ShellLaunchConfig { name: previous.name, icon: previous.icon, color: previous.color, nonce: previous.nonce, ..launch };
-        self.spawn(self.term.columns() as u16, self.term.screen_lines() as u16)
+        let cursor = self.term.cursor().point;
+        let inherit_cursor = Some((cursor.line.0 as u16 + 1, cursor.column.0 as u16 + 1));
+        self.spawn(self.term.columns() as u16, self.term.screen_lines() as u16, inherit_cursor)
     }
 
     /// terminalEnvironment.ts `preparePathForShell` off Windows: the path as this terminal's shell reads it back.

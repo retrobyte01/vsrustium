@@ -40,7 +40,16 @@ pub struct Pty {
 
 #[cfg(unix)]
 impl Pty {
-    pub fn spawn(executable: &Path, args: &[String], cwd: &Path, env: &HashMap<String, String>, cols: u16, rows: u16, events: UnboundedSender<PtyEvent>) -> io::Result<Pty> {
+    pub fn spawn(
+        executable: &Path,
+        args: &[String],
+        cwd: &Path,
+        env: &HashMap<String, String>,
+        cols: u16,
+        rows: u16,
+        events: UnboundedSender<PtyEvent>,
+        _inherit_cursor: Option<(u16, u16)>,
+    ) -> io::Result<Pty> {
         let (master, slave) = open_pty(cols, rows)?;
         let master_fd = master.as_raw_fd();
         let mut command = Command::new(executable);

@@ -16,11 +16,13 @@ use windows_sys::Win32::System::Console::{COORD, ClosePseudoConsole, CreatePseud
 use windows_sys::Win32::System::Pipes::CreatePipe;
 use windows_sys::Win32::System::Threading::{
     CREATE_UNICODE_ENVIRONMENT, CreateProcessW, DeleteProcThreadAttributeList, EXTENDED_STARTUPINFO_PRESENT, GetExitCodeProcess, INFINITE,
-    InitializeProcThreadAttributeList, PROC_THREAD_ATTRIBUTE_PSEUDOCONSOLE, PROCESS_INFORMATION, STARTUPINFOEXW, TerminateProcess,
+    InitializeProcThreadAttributeList, PROC_THREAD_ATTRIBUTE_PSEUDOCONSOLE, PROCESS_INFORMATION, STARTF_USESTDHANDLES, STARTUPINFOEXW, TerminateProcess,
     UpdateProcThreadAttribute, WaitForSingleObject,
 };
 
 use super::{PtyEvent, args_to_command_line};
+
+const PSEUDOCONSOLE_INHERIT_CURSOR: u32 = 1;
 
 pub struct Pty {
     console: HPCON,
@@ -32,12 +34,66 @@ pub struct Pty {
 }
 
 impl Pty {
-    pub fn spawn(executable: &Path, args: &[String], cwd: &Path, env: &HashMap<String, String>, cols: u16, rows: u16, events: UnboundedSender<PtyEvent>) -> io::Result<Pty> {
+    pub fn spawn(
+        executable: &Path,
+        args: &[String],
+        cwd: &Path,
+        env: &HashMap<String, String>,
+        cols: u16,
+        rows: u16,
+        events: UnboundedSender<PtyEvent>,
+        inherit_cursor: Option<(u16, u16)>,
+    ) -> io::Result<Pty> {
         let (console_input, input) = pipe()?;
         let (output, console_output) = pipe()?;
+        // Start reading before CreatePseudoConsole when inheriting the cursor so ConPTY's initial DSR query (`\x1b[6n`) is answered immediately.
+        let mut reader = output;
+        let data_events = events.clone();
+        let mut pending_cursor = inherit_cursor;
+        let mut reply_input = if inherit_cursor.is_some() { Some(input.try_clone()?) } else { None };
+        std::thread::Builder::new().name("pty-read".into()).spawn(move || {
+            let mut buffer = vec![0; 64 * 1024];
+            let mut prefix = Vec::new();
+            loop {
+                match reader.read(&mut buffer) {
+                    Ok(0) | Err(_) => {
+                        if !prefix.is_empty() {
+                            let _ = data_events.unbounded_send(PtyEvent::Data(std::mem::take(&mut prefix)));
+                        }
+                        break;
+                    }
+                    Ok(read) => {
+                        if let Some((row, col)) = pending_cursor {
+                            prefix.extend_from_slice(&buffer[..read]);
+                            if let Some(pos) = prefix.windows(4).position(|window| window == b"\x1b[6n") {
+                                if let Some(mut handle) = reply_input.take() {
+                                    let _ = handle.write_all(format!("\x1b[{row};{col}R").as_bytes());
+                                }
+                                prefix.drain(pos..pos + 4);
+                                pending_cursor = None;
+                                if !prefix.is_empty() && data_events.unbounded_send(PtyEvent::Data(std::mem::take(&mut prefix))).is_err() {
+                                    break;
+                                }
+                            } else if prefix.len() >= 16 {
+                                pending_cursor = None;
+                                reply_input = None;
+                                if data_events.unbounded_send(PtyEvent::Data(std::mem::take(&mut prefix))).is_err() {
+                                    break;
+                                }
+                            }
+                            continue;
+                        }
+                        if data_events.unbounded_send(PtyEvent::Data(buffer[..read].to_vec())).is_err() {
+                            break;
+                        }
+                    }
+                }
+            }
+        })?;
+        let flags = if inherit_cursor.is_some() { PSEUDOCONSOLE_INHERIT_CURSOR } else { 0 };
         let mut console: HPCON = 0;
         // SAFETY: both pipe ends are open; the console duplicates them, so ours close at the end of this function.
-        check_hresult(unsafe { CreatePseudoConsole(size(cols, rows), console_input.as_raw_handle(), console_output.as_raw_handle(), 0, &mut console) })?;
+        check_hresult(unsafe { CreatePseudoConsole(size(cols, rows), console_input.as_raw_handle(), console_output.as_raw_handle(), flags, &mut console) })?;
         let started = start_process(console, executable, args, cwd, env);
         let (process, pid) = match started {
             Ok(started) => started,
@@ -48,21 +104,6 @@ impl Pty {
             }
         };
         let process = Arc::new(process);
-        let mut reader = output;
-        let data_events = events.clone();
-        std::thread::Builder::new().name("pty-read".into()).spawn(move || {
-            let mut buffer = vec![0; 64 * 1024];
-            loop {
-                match reader.read(&mut buffer) {
-                    Ok(0) | Err(_) => break,
-                    Ok(read) => {
-                        if data_events.unbounded_send(PtyEvent::Data(buffer[..read].to_vec())).is_err() {
-                            break;
-                        }
-                    }
-                }
-            }
-        })?;
         let waited = process.clone();
         std::thread::Builder::new().name("pty-wait".into()).spawn(move || {
             let mut code = 0;
@@ -166,6 +207,8 @@ fn start_process(console: HPCON, executable: &Path, args: &[String], cwd: &Path,
     // SAFETY: STARTUPINFOEXW is integers and pointers, valid when zeroed.
     let mut startup: STARTUPINFOEXW = unsafe { std::mem::zeroed() };
     startup.StartupInfo.cb = std::mem::size_of::<STARTUPINFOEXW>() as u32;
+    // Set STARTF_USESTDHANDLES with null std handles so CreateProcessW binds stdio to ConPTY even when parent stdio is redirected.
+    startup.StartupInfo.dwFlags = STARTF_USESTDHANDLES;
     startup.lpAttributeList = list.as_mut_ptr().cast();
     // SAFETY: `list` has the size the query gave and outlives the attribute list, deleted below.
     if unsafe { InitializeProcThreadAttributeList(startup.lpAttributeList, 1, 0, &mut list_size) } == 0 {
