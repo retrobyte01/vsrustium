@@ -331,7 +331,7 @@ impl Workbench {
         let mut queue = vec![id.to_owned()];
         while let Some(id) = queue.pop() {
             let Some(item) = collection.items.get(&id) else { continue };
-            if !item.path().is_some_and(|path| std::path::Path::new(document).starts_with(path)) {
+            if !item.path().is_some_and(|path| crate::testing::path_starts_with(document, &path)) {
                 continue;
             }
             if !item.item["range"].is_null() || item.expand == crate::testing::ExpandState::Expandable {

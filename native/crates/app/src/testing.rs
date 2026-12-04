@@ -122,10 +122,10 @@ impl TestItem {
         root_id(&self.id)
     }
 
-    /// The `file` path of the item's uri.
-    pub fn path(&self) -> Option<&str> {
+    /// The `file` path of the item's uri as an OS path.
+    pub fn path(&self) -> Option<String> {
         let uri = &self.item["uri"];
-        (uri["scheme"] == "file").then(|| uri["path"].as_str()).flatten()
+        (uri["scheme"] == "file" && uri["path"].is_string()).then(|| crate::uri::json_fs_path(uri))
     }
 
     /// The 1-based start line of the item's range.
@@ -237,8 +237,27 @@ impl TestCollection {
 
     /// The tests of a file whose range is known, with their 1-based start line.
     pub fn tests_in_file<'a>(&'a self, path: &'a str) -> impl Iterator<Item = &'a TestItem> {
-        self.items.values().filter(move |item| item.path() == Some(path) && item.start_line().is_some())
+        self.items.values().filter(move |item| item.path().as_deref().is_some_and(|item_path| same_file_path(item_path, path)) && item.start_line().is_some())
     }
+}
+
+pub fn same_file_path(a: &str, b: &str) -> bool {
+    let fold = |character: char| match character {
+        '\\' => '/',
+        character if cfg!(windows) => character.to_ascii_lowercase(),
+        character => character,
+    };
+    a.chars().map(fold).eq(b.chars().map(fold))
+}
+
+pub fn path_starts_with(path: &str, parent: &str) -> bool {
+    if !cfg!(windows) {
+        return std::path::Path::new(path).starts_with(parent);
+    }
+    let fold = |text: &str| text.replace('\\', "/").to_ascii_lowercase();
+    let (path, parent) = (fold(path), fold(parent));
+    let trimmed = parent.trim_end_matches('/');
+    path == trimmed || path.starts_with(&format!("{trimmed}/"))
 }
 
 /// testTypes.ts `TestRunProfileBitset`.

@@ -19,6 +19,9 @@ fn diffs_build_the_tree_and_remove_subtrees() {
     assert!(!collection.items.contains_key("ctrl\0a\0x"));
     assert_eq!(collection.children_of("ctrl"), ["ctrl\0b".to_owned()]);
     assert_eq!(collection.tests_in_file("/w/a.test.js").count(), 2);
+    let win_uri = json!({ "scheme": "file", "path": "/c:/w/a.test.js" });
+    collection.apply(&[json!({ "op": 0, "item": { "expand": 0, "item": { "extId": "win\0t", "label": "t", "tags": [], "uri": win_uri, "range": { "startLineNumber": 1, "startColumn": 1, "endLineNumber": 1, "endColumn": 1 } } } })]);
+    assert_eq!(collection.tests_in_file(if cfg!(windows) { r"C:\w\a.test.js" } else { "c:/w/a.test.js" }).count(), 1);
 }
 
 /// testingExplorerView.ts `TreeSorter` by location: start line in one file, then sortText or label by `compareFileNames`.

@@ -64,14 +64,14 @@ impl Workbench {
 
     /// `showPeekFromUri` with `selectionRevealType: NearTopIfOutsideViewport`, then `TestResultsPeek.setModel`.
     fn show_testing_peek(&mut self, subject: InspectSubject, location: &Value, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(path) = location["uri"]["path"].as_str().map(std::path::PathBuf::from) else { return };
+        let Ok((_, path)) = super::host_requests::uri_parts(&location["uri"]) else { return };
         let range = &location["range"];
         let at = |key: &str| range[key].as_u64().unwrap_or(1) as usize;
         self.close_testing_peek(window, cx);
         self.open_file(path.clone(), true, window, cx);
         let range = crate::anything_quick_access::TextRange { start_line_number: at("startLineNumber"), start_column: at("startColumn"), end_line_number: at("endLineNumber"), end_column: at("endColumn") };
         self.select_range_revealed(&path, range, VerticalReveal::NearTopIfOutsideViewport, cx);
-        if self.editors.active().is_none_or(|editor| editor.document().path != path) {
+        if self.editors.active().is_none_or(|editor| !crate::testing::same_file_path(&editor.document().path.to_string_lossy(), &path.to_string_lossy())) {
             return;
         }
         // `_getMaximumHeightInLines` from the content height, at most half the visible lines.

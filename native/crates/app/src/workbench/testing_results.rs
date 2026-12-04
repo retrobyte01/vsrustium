@@ -272,7 +272,7 @@ impl Workbench {
         // `Go to Error`: the message's location, keeping focus in the results.
         self.commands.register("_testing.results.goToError", |workbench, args, window, cx| {
             let Some(location) = args.first() else { return Outcome::done() };
-            let Some(path) = location["uri"]["path"].as_str().map(std::path::PathBuf::from) else { return Outcome::done() };
+            let Ok((_, path)) = super::host_requests::uri_parts(&location["uri"]) else { return Outcome::done() };
             let range = &location["range"];
             let at = |key: &str| range[key].as_u64().unwrap_or(1) as usize;
             workbench.open_file(path.clone(), true, window, cx);
@@ -282,7 +282,7 @@ impl Workbench {
         });
         // callStackWidget.ts `callStackWidget.goToFile`: the frame's file at its position.
         self.commands.register("callStackWidget.goToFile", |workbench, args, window, cx| {
-            let Some(path) = args.first().and_then(|location| location["uri"]["path"].as_str()).map(std::path::PathBuf::from) else { return Outcome::done() };
+            let Some(Ok((_, path))) = args.first().map(|location| super::host_requests::uri_parts(&location["uri"])) else { return Outcome::done() };
             let range = &args[0]["range"];
             let at = |key: &str| range[key].as_u64().unwrap_or(1) as usize;
             workbench.open_file(path.clone(), true, window, cx);

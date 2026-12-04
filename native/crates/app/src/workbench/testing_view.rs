@@ -247,7 +247,7 @@ impl Workbench {
     /// The tests of the file that have no ancestor in it: what Run Tests in Current File runs.
     fn top_tests_in_file(&self, path: &str) -> Vec<String> {
         let collection = &self.testing.collection;
-        let in_file: HashSet<&str> = collection.items.values().filter(|item| item.path() == Some(path)).map(|item| item.id.as_str()).collect();
+        let in_file: HashSet<&str> = collection.items.values().filter(|item| item.path().as_deref().is_some_and(|item_path| crate::testing::same_file_path(item_path, path))).map(|item| item.id.as_str()).collect();
         let mut ids: Vec<String> = in_file.iter().filter(|id| crate::testing::parent_id(id).is_none_or(|parent| !in_file.contains(parent))).map(|id| id.to_string()).collect();
         ids.sort();
         ids
