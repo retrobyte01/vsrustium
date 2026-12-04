@@ -2,10 +2,10 @@
 // package.json, the extension host bundle, the upstream media the workbench reads,
 // the shipped built-in extensions (port/tools/shipped-files.ts, with port/patches/extensions-*.patch applied) with the
 // packages they and the host resolve, the licenses; and the update feed entries of port/notes.md "Update feed".
-import { cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { isBuiltin } from 'node:module';
 import { tmpdir } from 'node:os';
-import { basename, dirname, join, relative } from 'node:path';
+import { basename, dirname, join, relative, resolve } from 'node:path';
 import { inertPackages, portBuiltins, shippedBuiltins } from './shipped-files.ts';
 import { vscodeSrc } from './vscode-src.ts';
 
@@ -141,8 +141,8 @@ export async function copyAppFiles(app: string, extensionsDir: string, platform:
 	cpSync(join(root, 'LICENSE.txt'), join(app, 'LICENSE.txt'));
 	cpSync(join(root, 'NOTICE.txt'), join(app, 'NOTICE.txt'));
 
-	// A pnpm entry links its dev and peer dependencies too; the ones not copied would dangle.
-	const removed = removeDanglingLinks(app);
+	// A pnpm entry links its dev and peer dependencies too; the ones not copied would dangle (or still point to upstream/ on Windows).
+	const removed = removeDanglingLinks(app, app, copiedEntries);
 	console.log(`removed ${removed} links to packages that are not shipped`);
 	return copiedEntries;
 }
@@ -238,18 +238,31 @@ function link(target: string, at: string) {
 	}
 }
 
-function removeDanglingLinks(dir: string): number {
+function removeDanglingLinks(dir: string, app: string, copiedEntries: Map<string, string>): number {
 	let removed = 0;
+	const pnpmRoot = join(app, 'node_modules/.pnpm');
 	for (const entry of readdirSync(dir)) {
 		const path = join(dir, entry);
 		const stat = lstatSync(path);
 		if (stat.isSymbolicLink()) {
-			if (!existsSync(path)) {
+			const raw = readlinkSync(path).replaceAll('\\', '/');
+			const match = raw.match(/\/node_modules\/\.pnpm\/([^/]+)\/(.*)$/);
+			if (match && !copiedEntries.has(match[1])) {
+				rmSync(path, { recursive: true, force: true });
+				removed++;
+			} else if (!existsSync(path)) {
 				rmSync(path, { force: true });
 				removed++;
+			} else if (process.platform === 'win32' && match && copiedEntries.has(match[1])) {
+				// Retarget pnpm's absolute Windows junction from upstream/ to the copied entry inside app/.
+				const insideApp = join(pnpmRoot, match[1], match[2]);
+				if (existsSync(insideApp) && resolve(dirname(path), raw) !== resolve(insideApp)) {
+					rmSync(path, { recursive: true, force: true });
+					symlinkSync(insideApp, path, 'junction');
+				}
 			}
 		} else if (stat.isDirectory()) {
-			removed += removeDanglingLinks(path);
+			removed += removeDanglingLinks(path, app, copiedEntries);
 		}
 	}
 	return removed;
