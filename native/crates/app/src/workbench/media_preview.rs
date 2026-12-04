@@ -430,8 +430,11 @@ pub(super) fn encode_path(path: &Path) -> String {
 
 /// webview.ts `asWebviewUri` without a remote, with `encodeAuthority`.
 fn as_webview_uri(resource: &files::Resource) -> String {
+    let file_uri = (resource.scheme == "file" && resource.authority.is_empty()).then(|| crate::uri::Uri::file(&resource.path));
+    let raw_authority = file_uri.as_ref().map_or(resource.authority.as_str(), |uri| uri.authority.as_str());
+    let raw_path = file_uri.as_ref().map_or(resource.path.as_str(), |uri| uri.path.as_str());
     let mut authority = String::new();
-    for character in resource.authority.chars() {
+    for character in raw_authority.chars() {
         if character.is_ascii_alphanumeric() {
             authority.push(character);
             continue;
@@ -440,7 +443,7 @@ fn as_webview_uri(resource: &files::Resource) -> String {
             authority.push_str(&format!("-{unit:04x}"));
         }
     }
-    let mut uri = format!("https://{}+{authority}.vscode-resource.vscode-cdn.net{}", resource.scheme, encode_path(Path::new(&resource.path)));
+    let mut uri = format!("https://{}+{authority}.vscode-resource.vscode-cdn.net{}", resource.scheme, encode_path(Path::new(raw_path)));
     if !resource.query.is_empty() {
         uri.push_str(&format!("?{}", encode_path(Path::new(&resource.query))));
     }
@@ -475,6 +478,9 @@ mod tests {
         let (path, query) = rest.split_once('?').unwrap();
         let named = crate::webview::resource_uri(host, &crate::uri::percent_decode(&format!("/{path}")), &crate::uri::percent_decode(query));
         assert_eq!(named, Some(resource));
+        if cfg!(windows) {
+            assert_eq!(as_webview_uri(&files::Resource::file(r"C:\w\a b.png")), "https://file+.vscode-resource.vscode-cdn.net/C%3A/w/a%20b.png");
+        }
     }
 
     /// mediaPlayerEditorInput.ts `_postCodecs` and `_postWebmType` over the tracks mediaCodecs.ts reads.
