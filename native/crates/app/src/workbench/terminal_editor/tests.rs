@@ -180,7 +180,11 @@ fn the_initial_hint_stays_when_the_terminal_loses_focus(cx: &mut TestAppContext)
     // last selector match is "Space", past the 24px "^" and the 2 + 2px between keys.
     let link = cx.debug_bounds("terminal-initial-hint-suggest").expect("the hint offers suggestions");
     let key = cx.debug_bounds("terminal-initial-hint-key").expect("the hint names the keybinding");
-    assert_eq!(key.origin.x, link.origin.x + link.size.width + gpui::px(28.));
+    if cfg!(target_os = "macos") {
+        assert_eq!(key.origin.x, link.origin.x + link.size.width + gpui::px(28.));
+    } else {
+        assert!(key.origin.x > link.origin.x + link.size.width + gpui::px(28.), "Ctrl key precedes Space: {key:?} after {link:?}");
+    }
     assert_eq!(key.size.height, gpui::px(18.));
     // One space between ". " and "Start typing to dismiss or ", as HTML collapses upstream's two.
     let char_width = link.size.width / "Show suggestions ".len() as f32;
@@ -464,8 +468,9 @@ fn new_with_profile_creates_the_named_profile(cx: &mut TestAppContext) {
     let (workbench, cx) = cx.add_window_view(|_, cx| Workbench::new(theme, app_root.clone(), None, Languages::new(&[]), settings, HostSync::new(sender), cx));
     workbench.update_in(cx, |workbench, window, cx| {
         workbench.auxiliary_windows.main_window = Some(window.window_handle());
-        let profiles = serde_json::json!({ "Named": { "path": "/bin/cat", "color": "terminal.ansiRed" } });
-        workbench.settings.lock().unwrap().update_value_derived("terminal.integrated.profiles.osx", Some(&profiles)).unwrap();
+        let executable = if cfg!(windows) { std::env::var("COMSPEC").unwrap_or_else(|_| r"C:\Windows\System32\cmd.exe".into()) } else { "/bin/cat".into() };
+        let profiles = serde_json::json!({ "Named": { "path": executable, "color": "terminal.ansiRed" } });
+        workbench.settings.lock().unwrap().update_value_derived(crate::workbench::terminal_view::TERMINAL_PROFILES_KEY, Some(&profiles)).unwrap();
 
         let outcome = workbench.execute_command("workbench.action.terminal.newWithProfile", vec![serde_json::json!({ "profileName": "Missing" })], window, cx);
         assert!(matches!(&outcome, crate::commands::Outcome::Ready(Err(error)) if error.to_string().contains("Could not find terminal profile")));
@@ -474,7 +479,7 @@ fn new_with_profile_creates_the_named_profile(cx: &mut TestAppContext) {
         assert!(workbench.quick_inputs.find_id(|owner| matches!(owner, Owner::Terminal(TerminalInput::Profiles { .. }))).is_none(), "no picker");
         let id = workbench.active_terminal_editor().expect("location editor opens a terminal editor");
         let launch = &workbench.terminal_view.instance(id).unwrap().launch;
-        assert_eq!((launch.executable.as_path(), launch.color.as_deref()), (Path::new("/bin/cat"), Some("terminal.ansiRed")));
+        assert_eq!((launch.executable.as_path(), launch.color.as_deref()), (Path::new(&executable), Some("terminal.ansiRed")));
     });
     let _ = std::fs::remove_dir_all(dir);
 }

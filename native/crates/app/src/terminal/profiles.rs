@@ -139,8 +139,11 @@ pub fn default_profile(profiles: &[Profile], default_name: Option<&str>, system_
     }
 }
 
-/// shell.ts `getSystemShellUnixLike`: $SHELL, else the user's login shell, else `sh`; `/bin/false` means `/bin/bash`.
+/// shell.ts `getSystemShellUnixLike` / `getSystemShellWindows`: `$SHELL` (or `COMSPEC` / PowerShell on Windows), else the user's login shell, else `sh`.
 pub fn system_shell(env: &HashMap<String, String>) -> String {
+    if cfg!(windows) {
+        return env.get("COMSPEC").cloned().filter(|shell| !shell.is_empty()).unwrap_or_else(|| "powershell.exe".into());
+    }
     let shell = env.get("SHELL").cloned().filter(|shell| !shell.is_empty()).or_else(login_shell).unwrap_or_else(|| "sh".into());
     if shell == "/bin/false" { "/bin/bash".into() } else { shell }
 }
