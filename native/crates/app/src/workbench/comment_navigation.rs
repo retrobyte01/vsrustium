@@ -128,7 +128,7 @@ impl Workbench {
         let after = if reverse { selection.start() } else { selection.end() };
         let mut threads: Vec<(u64, u64, Option<Value>)> = Vec::new();
         for controller in &self.comments.controllers {
-            for thread in controller.threads.iter().filter(|thread| thread.resource["path"] == uri["path"] && thread.resource["scheme"] == uri["scheme"]) {
+            for thread in controller.threads.iter().filter(|thread| super::comments::same_resource(&thread.resource, &uri)) {
                 threads.push((controller.handle, thread.handle, thread.range.clone()));
             }
         }
@@ -177,7 +177,7 @@ impl Workbench {
         let line = editor.selection().head.line as u64 + 1;
         let holds = |range: &Value| range["startLineNumber"].as_u64().is_some_and(|start| start <= line) && range["endLineNumber"].as_u64().is_some_and(|end| line <= end);
         let threads = self.comments.controllers.iter_mut().flat_map(|controller| controller.threads.iter_mut().map(|thread| (controller.handle, thread)));
-        let mut threads = threads.filter(|(_, thread)| thread.resource["path"] == uri["path"] && thread.resource["scheme"] == uri["scheme"]);
+        let mut threads = threads.filter(|(_, thread)| super::comments::same_resource(&thread.resource, &uri));
         let (controller, thread) = threads.find(|(_, thread)| thread.range.as_ref().is_some_and(holds))?;
         thread.set_collapse_state(EXPANDED);
         let found = (controller, thread.handle);

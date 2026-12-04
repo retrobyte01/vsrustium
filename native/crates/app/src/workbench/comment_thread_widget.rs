@@ -75,7 +75,7 @@ impl Workbench {
             for thread in controller.threads.iter().filter(|thread| thread.zone_shown()) {
                 let Some(range) = thread.range.as_ref() else { continue };
                 let forms: Vec<(Option<u64>, f32)> = self.comments.forms.iter().filter(|form| form.controller == controller.handle && form.thread == thread.handle).map(|form| (form.comment, self.comment_editor_height(form))).collect();
-                for editor in self.editors.code_editors().filter(|editor| same_resource(&editor.document().uri(), &thread.resource)) {
+                for editor in self.editors.code_editors().filter(|editor| super::comments::same_resource(&editor.document().uri(), &thread.resource)) {
                     let drawn_body = |id| self.comments.body_heights.get(&(controller.handle, thread.handle, editor.model_id, id)).copied();
                     let additional = self.comments.additional_heights.get(&(controller.handle, thread.handle, editor.model_id)).copied().unwrap_or_default();
                     let height = widget_height(thread, &forms, drawn_body, controller.reaction_handler, additional, line_height);
@@ -143,7 +143,7 @@ impl Workbench {
         let (background, active) = (self.color("editorCommentsWidget.rangeBackground"), self.color("editorCommentsWidget.rangeActiveBackground"));
         let mut highlights = Vec::new();
         for controller in &self.comments.controllers {
-            for thread in controller.threads.iter().filter(|thread| thread.zone_shown() && same_resource(&uri, &thread.resource)) {
+            for thread in controller.threads.iter().filter(|thread| thread.zone_shown() && super::comments::same_resource(&uri, &thread.resource)) {
                 let Some(range) = thread.range.as_ref() else { continue };
                 let number = |key: &str| (range[key].as_u64().unwrap_or(1) as usize).max(1) - 1;
                 let (start, end) = (Position::new(number("startLineNumber"), number("startColumn")), Position::new(number("endLineNumber"), number("endColumn")));
@@ -889,8 +889,4 @@ fn widget_height(thread: &Thread, forms: &[(Option<u64>, f32)], drawn_body: impl
     let arrow = (line_height / 3.).round();
     let frame = (line_height / 9.).round() * 2.;
     ((head + body + arrow + frame + 8.) / line_height).ceil() * line_height
-}
-
-fn same_resource(uri: &Value, resource: &Value) -> bool {
-    uri["path"] == resource["path"] && uri["scheme"] == resource["scheme"]
 }

@@ -184,6 +184,18 @@ impl Workbench {
     }
 }
 
+pub(super) fn same_resource(a: &Value, b: &Value) -> bool {
+    let scheme = a["scheme"].as_str().unwrap_or_default();
+    if scheme != b["scheme"].as_str().unwrap_or_default() {
+        return false;
+    }
+    if scheme == "file" {
+        let (fa, fb) = (crate::uri::json_fs_path(a), crate::uri::json_fs_path(b));
+        return if cfg!(windows) { fa.eq_ignore_ascii_case(&fb) } else { fa == fb };
+    }
+    a["authority"].as_str().unwrap_or_default() == b["authority"].as_str().unwrap_or_default() && a["path"] == b["path"]
+}
+
 impl Thread {
     /// `MainThreadCommentThread.collapsibleState`'s setter: only a change reaches the zone, which then follows it.
     pub(super) fn set_collapse_state(&mut self, state: u64) -> bool {
