@@ -155,24 +155,45 @@ impl Resource {
 
     /// `extUri.dirname`.
     pub fn dirname(&self) -> Resource {
-        let trimmed = self.path.trim_end_matches('/');
-        let parent = match trimmed.rfind('/') {
-            Some(0) | None => "/",
-            Some(index) => &trimmed[..index],
+        let windows_path = matches!(self.scheme.as_str(), "file" | crate::user_data::SCHEME);
+        let seps: &[char] = if windows_path { &['/', '\\'] } else { &['/'] };
+        let trimmed = self.path.trim_end_matches(seps);
+        let bytes = trimmed.as_bytes();
+        let parent = if windows_path && bytes.len() >= 2 && bytes[0].is_ascii_alphabetic() && bytes[1] == b':' {
+            match trimmed.rfind(seps) {
+                Some(2) | None => format!("{}\\", &trimmed[..2]),
+                Some(index) => {
+                    let parent = trimmed[..index].trim_end_matches(seps);
+                    if parent.len() == 2 { format!("{parent}\\") } else { parent.to_owned() }
+                }
+            }
+        } else {
+            match trimmed.rfind(seps) {
+                Some(0) | None => "/".into(),
+                Some(index) => trimmed[..index].trim_end_matches(seps).to_owned(),
+            }
         };
-        Resource { path: parent.into(), ..self.clone() }
+        Resource { path: if parent.is_empty() { "/".into() } else { parent }, ..self.clone() }
     }
 
     pub fn basename(&self) -> &str {
-        self.path.trim_end_matches('/').rsplit('/').next().unwrap_or_default()
+        let seps: &[char] = if matches!(self.scheme.as_str(), "file" | crate::user_data::SCHEME) { &['/', '\\'] } else { &['/'] };
+        let trimmed = self.path.trim_end_matches(seps);
+        let bytes = trimmed.as_bytes();
+        if bytes.len() == 2 && bytes[0].is_ascii_alphabetic() && bytes[1] == b':' {
+            return "";
+        }
+        trimmed.rsplit(seps).next().unwrap_or_default()
     }
 
     pub fn join(&self, name: &str) -> Resource {
-        Resource { path: format!("{}/{name}", self.path.trim_end_matches('/')), ..self.clone() }
+        let path = if self.path.ends_with('\\') { format!("{}{name}", self.path) } else { format!("{}/{name}", self.path.trim_end_matches('/')) };
+        Resource { path, ..self.clone() }
     }
 
     fn key(&self, ignore_case: bool) -> String {
-        let key = format!("{}://{}{}", self.scheme, self.authority, self.path.trim_end_matches('/'));
+        let normalized = if matches!(self.scheme.as_str(), "file" | crate::user_data::SCHEME) { self.path.replace('\\', "/") } else { self.path.clone() };
+        let key = format!("{}://{}{}", self.scheme, self.authority, normalized.trim_end_matches('/'));
         if ignore_case { key.to_lowercase() } else { key }
     }
 
@@ -663,5 +684,17 @@ mod tests {
         let missing = move_or_copy(fs, &mem("/moved/a.txt/b"), &mem("/c"), Mode::Move, false).unwrap_err();
         assert_eq!(host_name(missing), FILE_NOT_FOUND);
         std::fs::remove_dir_all(&dir.path).unwrap();
+    }
+
+    #[test]
+    fn resource_paths_handle_windows_separators_and_drives() {
+        let file = Resource::file(r"C:\w\src\main.ts");
+        assert_eq!(file.basename(), "main.ts");
+        assert_eq!(file.dirname().path, r"C:\w\src");
+        assert_eq!(Resource::file(r"C:\main.ts").dirname().path, r"C:\");
+        assert_eq!(Resource::file(r"C:\").dirname().path, r"C:\");
+        assert_eq!(Resource::file(r"C:\").basename(), "");
+        assert!(Resource::file(r"C:\w\src\main.ts").is_equal_or_below(&Resource::file("c:/w/src"), true));
+        assert!(Resource::file(r"C:\w").is_equal_or_below(&Resource::file(r"C:\"), false));
     }
 }

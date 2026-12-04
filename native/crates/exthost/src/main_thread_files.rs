@@ -261,7 +261,19 @@ fn watch(fs: &mut Providers, watch_session: u64, uri: &Value, options: &Value, c
 
 pub fn resource(uri: &Value) -> Resource {
     let part = |key: &str| uri[key].as_str().unwrap_or_default().to_owned();
-    Resource { scheme: part("scheme"), authority: part("authority"), path: part("path"), query: part("query") }
+    let scheme = part("scheme");
+    let mut authority = part("authority");
+    let mut path = part("path");
+    if cfg!(windows) && (scheme == "file" || scheme == files::user_data::SCHEME) {
+        let bytes = path.as_bytes();
+        if !authority.is_empty() && path.len() > 1 {
+            path = format!("//{authority}{path}").replace('/', "\\");
+            authority.clear();
+        } else if bytes.len() >= 3 && bytes[0] == b'/' && bytes[1].is_ascii_alphabetic() && bytes[2] == b':' {
+            path = format!("{}{}", bytes[1].to_ascii_lowercase() as char, &path[2..]).replace('/', "\\");
+        }
+    }
+    Resource { scheme, authority, path, query: part("query") }
 }
 
 fn uri(resource: &Resource) -> Value {
