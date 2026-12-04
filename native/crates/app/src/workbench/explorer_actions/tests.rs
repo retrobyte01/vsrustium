@@ -145,7 +145,7 @@ fn rename_copy_paste_cut_delete_and_undo(cx: &mut TestAppContext) {
     // Enter renames with the name before the extension selected; Cmd+A in the name editor selects all of it.
     // The window losing focus (Cmd+Tab away and back) keeps the name editor.
     cx.update(|window, _| window.activate_window());
-    cx.simulate_keystrokes("enter");
+    cx.simulate_keystrokes(if matches!(crate::keybindings::OS, crate::keybindings::Os::Macintosh) { "enter" } else { "f2" });
     cx.deactivate_window();
     cx.run_until_parked();
     cx.update(|window, _| window.activate_window());
