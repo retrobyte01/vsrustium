@@ -30,7 +30,7 @@ export function shippedBuiltins(extensionsDir: string): string[] {
 export function portBuiltins(target: string): string[] {
 	const root = join(import.meta.dir, '../..');
 	const fetched = join(root, `native/target/builtInExtensions-${target}`);
-	const fetch = Bun.spawnSync([join(root, 'port/tools/fetch-builtin-extensions'), fetched, target], { stdout: 'inherit', stderr: 'inherit' });
+	const fetch = Bun.spawnSync(['bun', join(root, 'port/tools/fetch-builtin-extensions'), fetched, target], { stdout: 'inherit', stderr: 'inherit' });
 	if (!fetch.success) {
 		throw new Error(`port/tools/fetch-builtin-extensions exited ${fetch.exitCode}`);
 	}

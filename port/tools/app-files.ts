@@ -2,7 +2,7 @@
 // package.json, the extension host bundle, the upstream media the workbench reads,
 // the shipped built-in extensions (port/tools/shipped-files.ts, with port/patches/extensions-*.patch applied) with the
 // packages they and the host resolve, the licenses; and the update feed entries of port/notes.md "Update feed".
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { isBuiltin } from 'node:module';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join, relative } from 'node:path';
@@ -44,12 +44,13 @@ export async function copyAppFiles(app: string, extensionsDir: string, platform:
 	const copiedEntries = new Map<string, string>();
 	const visited = new Set<string>();
 	const copyPackage = (realPath: string) => {
+		const normalized = realPath.replaceAll('\\', '/');
 		const marker = '/node_modules/.pnpm/';
-		const at = realPath.indexOf(marker);
+		const at = normalized.indexOf(marker);
 		if (at < 0) {
 			throw new Error(`not a pnpm package: ${realPath}`);
 		}
-		const entryId = realPath.slice(at + marker.length).split('/')[0];
+		const entryId = normalized.slice(at + marker.length).split('/')[0];
 		if (!copiedEntries.has(entryId)) {
 			const source = realPath.slice(0, at + marker.length) + entryId;
 			copiedEntries.set(entryId, source);
@@ -57,9 +58,16 @@ export async function copyAppFiles(app: string, extensionsDir: string, platform:
 			const otherPlatform = new RegExp(`/@vscode/ripgrep-universal/bin/(?!${platform}-${arch}(/|$))`);
 			// build/.moduleignore: of a native module's build only build/Release/*.node ships, not node-gyp's object files.
 			const gypIntermediates = /\/build\/Release\/(obj\.target|\.deps)(\/|$)/;
-			cpSync(source, join(app, 'node_modules/.pnpm', entryId), { recursive: true, verbatimSymlinks: true, filter: source => !otherPlatform.test(source) && !gypIntermediates.test(source) });
+			cpSync(source, join(app, 'node_modules/.pnpm', entryId), {
+				recursive: true,
+				verbatimSymlinks: true,
+				filter: source => {
+					const s = source.replaceAll('\\', '/');
+					return !otherPlatform.test(s) && !gypIntermediates.test(s);
+				},
+			});
 		}
-		return join(app, 'node_modules/.pnpm', realPath.slice(at + marker.length));
+		return join(app, 'node_modules/.pnpm', normalized.slice(at + marker.length));
 	};
 	// Copies the dependencies of the package at `dir` (a real path) transitively; returns name -> copied path.
 	const copyDependencies = (dir: string, names: string[]) => {
@@ -85,7 +93,7 @@ export async function copyAppFiles(app: string, extensionsDir: string, platform:
 	const skipped = /(^|\/)(src|test|tests|node_modules|\.vscode)(\/|$)|\.(ts|map)$/;
 	for (const extension of shippedBuiltins(extensionsDir)) {
 		const target = join(app, 'extensions', basename(extension));
-		cpSync(extension, target, { recursive: true, filter: source => !skipped.test(relative(extension, source)) });
+		cpSync(extension, target, { recursive: true, filter: source => !skipped.test(relative(extension, source).replaceAll('\\', '/')) });
 		const manifest = JSON.parse(readFileSync(join(extension, 'package.json'), 'utf8'));
 		// Upstream bundles every built-in and ships no node_modules; the port runs the unbundled `out`, so it ships the
 		// dependencies that code loads (mermaid-markdown-features' are inputs of its prebuilt webviews, 300 MB), dev ones
@@ -134,8 +142,8 @@ export async function copyAppFiles(app: string, extensionsDir: string, platform:
 	cpSync(join(root, 'NOTICE.txt'), join(app, 'NOTICE.txt'));
 
 	// A pnpm entry links its dev and peer dependencies too; the ones not copied would dangle.
-	const dangling = (await Bun.$`find ${app} -type l ${['!', '-exec', 'test', '-e', '{}', ';', '-print', '-delete']}`.text()).split('\n').filter(Boolean);
-	console.log(`removed ${dangling.length} links to packages that are not shipped`);
+	const removed = removeDanglingLinks(app);
+	console.log(`removed ${removed} links to packages that are not shipped`);
 	return copiedEntries;
 }
 
@@ -144,7 +152,7 @@ export async function copyAppFiles(app: string, extensionsDir: string, platform:
 // relative to the package. `nodeGypArgs` adds the target, e.g. ['--arch=x64']. A module the source builds nothing
 // for is deleted.
 export async function rebuildNativeModule(file: string, app: string, copiedEntries: Map<string, string>, nodeGypArgs: string[]) {
-	const [entryId, , ...rest] = relative(join(app, 'node_modules/.pnpm'), file).split('/');
+	const [entryId, , ...rest] = relative(join(app, 'node_modules/.pnpm'), file).replaceAll('\\', '/').split('/');
 	const scratch = realpathSync(mkdtempSync(join(tmpdir(), 'vsrustium-native-')));
 	const nodeModules = join(scratch, 'node_modules');
 	cpSync(join(copiedEntries.get(entryId)!, 'node_modules'), nodeModules, { recursive: true, dereference: true });
@@ -178,7 +186,7 @@ async function installNodeGyp() {
 		cpSync(join(root, 'port/tools/node-gyp', file), join(dir, file));
 	}
 	await Bun.$`npm ci --silent`.cwd(dir);
-	nodeGyp = join(dir, 'node_modules/.bin/node-gyp');
+	nodeGyp = join(dir, 'node_modules/.bin', process.platform === 'win32' ? 'node-gyp.cmd' : 'node-gyp');
 	return nodeGyp;
 }
 
@@ -222,5 +230,27 @@ function resolvePackage(name: string, from: string): string | undefined {
 
 function link(target: string, at: string) {
 	mkdirSync(dirname(at), { recursive: true });
-	symlinkSync(relative(dirname(at), target), at);
+	if (process.platform === 'win32') {
+		// Windows zip extractors (Explorer) do not preserve symlinks, and unprivileged users may lack symlink permissions.
+		cpSync(target, at, { recursive: true, dereference: true });
+	} else {
+		symlinkSync(relative(dirname(at), target), at);
+	}
+}
+
+function removeDanglingLinks(dir: string): number {
+	let removed = 0;
+	for (const entry of readdirSync(dir)) {
+		const path = join(dir, entry);
+		const stat = lstatSync(path);
+		if (stat.isSymbolicLink()) {
+			if (!existsSync(path)) {
+				rmSync(path, { force: true });
+				removed++;
+			}
+		} else if (stat.isDirectory()) {
+			removed += removeDanglingLinks(path);
+		}
+	}
+	return removed;
 }
