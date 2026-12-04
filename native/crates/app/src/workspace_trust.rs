@@ -240,7 +240,10 @@ fn write_memento(workspace_storage: &mut Storage, key: &str, value: bool) {
 
 /// extUri `isEqualOrParent` with ignored path casing, as a prefix that ends with a separator.
 fn comparison_key(path: &Path) -> String {
-    let mut key = path.to_string_lossy().to_lowercase();
+    let mut key = path.to_string_lossy().replace('\\', "/").to_lowercase();
+    if cfg!(windows) && key.as_bytes().first() == Some(&b'/') && key.as_bytes().get(2) == Some(&b':') {
+        key.remove(0);
+    }
     if !key.ends_with('/') {
         key.push('/');
     }
