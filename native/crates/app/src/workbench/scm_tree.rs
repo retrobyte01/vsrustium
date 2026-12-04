@@ -57,9 +57,12 @@ impl Workbench {
         let label_margin = if icon.is_some() { 6. } else { 3. };
         let id = gpui::SharedString::from(format!("scm-folder-{}-{}-{}", provider.handle, group.handle, key.2.display()));
         let context = self.scm_context(provider, Some(group), None, window);
-        let root = PathBuf::from(provider.root_uri["path"].as_str().unwrap_or_default());
+        let root = PathBuf::from(crate::uri::json_fs_path(&provider.root_uri));
         let paths: Vec<PathBuf> = group.resources.iter().map(resource_path).collect();
-        let folder = root.join(&key.2);
+        let folder = key.2.components().fold(root, |mut folder, part| {
+            folder.push(part);
+            folder
+        });
         let args: Vec<Value> = folder_resources(&folder, &paths).into_iter().map(|index| Self::resource_arg(provider, group, &group.resources[index])).collect();
         // renderCompressedElements: `fileDecorations: { colors: false, badges: true }`; labels.ts titles the label with
         // its path, then the decoration's tooltip.
@@ -127,7 +130,7 @@ impl Workbench {
 }
 
 fn resource_path(resource: &Resource) -> PathBuf {
-    PathBuf::from(resource.uri["path"].as_str().unwrap_or_default())
+    PathBuf::from(crate::uri::json_fs_path(&resource.uri))
 }
 
 /// `ResourceTree.collect` of the folder at `folder`: its resources depth first, each node's children in the order
@@ -216,13 +219,16 @@ fn push_children(folder: &Folder, path: PathBuf, depth: usize, paths: &[PathBuf]
     folders.sort_by(|a, b| compare_file_names(&a.0, &b.0));
     for (name, child) in folders {
         let mut label = name.clone();
-        let mut child_path = path.join(name);
+        let join_rel = |base: &Path, seg: &str| {
+            if base.as_os_str().is_empty() { PathBuf::from(seg) } else { PathBuf::from(format!("{}/{seg}", base.to_string_lossy())) }
+        };
+        let mut child_path = join_rel(&path, name);
         let mut node = child;
         // compressedObjectTreeModel.ts: a folder whose only child is a folder joins it.
         while compact && node.resources.is_empty() && node.folders.len() == 1 {
             let (next_name, next) = &node.folders[0];
             label = format!("{label}/{next_name}");
-            child_path = child_path.join(next_name);
+            child_path = join_rel(&child_path, next_name);
             node = next;
         }
         rows.push(TreeRow::Folder { path: child_path.clone(), label, depth });

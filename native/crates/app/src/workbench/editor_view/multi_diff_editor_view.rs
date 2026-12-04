@@ -1084,12 +1084,10 @@ impl Workbench {
         let foreground = self.color("foreground");
         let expanded = !input.collapsed_folders.contains(&path);
         let icon = self.file_icons.as_ref().and_then(|icons| icons.folder_icon(FolderIcon { path: Path::new(&label), is_root: false, expanded }, self.theme.kind, 13., 22., foreground)).unwrap_or_else(|| div().w(px(16.)));
+        let key_path = path.to_string_lossy().replace('\\', "/");
         div()
-            .id(gpui::SharedString::from(format!("multi-diff-file-list-folder-{}", path.display())))
-            .debug_selector({
-                let selector = format!("multi-diff-file-list-folder-{}", path.display());
-                move || selector
-            })
+            .id(gpui::SharedString::from(format!("multi-diff-file-list-folder-{key_path}")))
+            .debug_selector(move || format!("multi-diff-file-list-folder-{key_path}"))
             .h(px(22.))
             .pl(px(INDENT * depth as f32))
             .pr(px(8.))
