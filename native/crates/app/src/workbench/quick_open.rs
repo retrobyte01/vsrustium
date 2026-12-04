@@ -245,7 +245,8 @@ impl Workbench {
     /// `createFileQueryCache`: one search lists the workspace files and the opened files outside it, then the picks
     /// update; the merge delay lets the history picks show alone while it runs.
     fn load_file_query_cache(&self, id: i64, window: &Window, cx: &mut Context<Self>) -> FilePickState {
-        let folders: Vec<PathBuf> = self.workspace().iter().flat_map(|workspace| &workspace.folders).map(|folder| folder.path.clone()).collect();
+        let workspace = self.workspace();
+        let folders: Vec<PathBuf> = workspace.iter().flat_map(|workspace| &workspace.folders).map(|folder| folder.path.clone()).collect();
         let settings = self.settings.clone();
         let query = search::query::file_query(&folders, &serde_json::json!({ "filePattern": "", "sortByScore": true }), &|folder, key| {
             settings.lock().unwrap().get_value(Some(key), &Overrides { resource: Some(folder), ..Overrides::default() }).unwrap_or(Value::Null)
@@ -256,7 +257,7 @@ impl Workbench {
             .editors
             .iter()
             .map(|editor| editor.document().path.clone())
-            .filter(|path| !folders.iter().any(|folder| path.starts_with(folder)))
+            .filter(|path| !workspace.is_some_and(|workspace| workspace.folder_of(path).is_some()))
             .map(|path| FileEntry { relative_path: path.to_string_lossy().into_owned(), path })
             .collect();
         let rg = search::ripgrep::rg_path(&self.app_root);
@@ -268,7 +269,9 @@ impl Workbench {
                 let mut files = extra_files;
                 if !query.folder_queries.is_empty() {
                     let result = search::file_search::search(&query, &rg, &search_cancellation, &mut |folder, relative_path| {
-                        files.push(FileEntry { relative_path: relative_path.to_owned(), path: folder.join(relative_path) });
+                        let mut path = folder.to_path_buf();
+                        path.extend(Path::new(relative_path).components());
+                        files.push(FileEntry { relative_path: relative_path.to_owned(), path });
                     });
                     if let Err(error) = result {
                         eprintln!("quick open file search: {error}");

@@ -146,7 +146,7 @@ fn sorted_file_search(files: &[FileEntry], file_pattern: &str, cache: &mut Fuzzy
 /// `FileMatchItemAccessor`: `basename` and `dirname` of the relative path; dirname is "." for a bare name and "/"
 /// for a root file.
 fn file_match_item(file: &FileEntry) -> ScorerItem<'_> {
-    let (description, label) = match file.relative_path.rsplit_once('/') {
+    let (description, label) = match file.relative_path.rsplit_once(['/', '\\']) {
         Some(("", label)) => ("/", label),
         Some(parts) => parts,
         None => (".", file.relative_path.as_str()),
@@ -178,7 +178,7 @@ pub fn file_picks(files: &[FileEntry], query: &PreparedQuery, history: &[FilePic
     if query.piece.normalized.is_empty() {
         return Vec::new();
     }
-    let in_history = |path: &PathBuf| history.iter().any(|pick| &pick.path == path);
+    let in_history = |path: &Path| history.iter().any(|pick| same_path(&pick.path, path));
     if let Some(path) = absolute_path_result(query, home) {
         if in_history(&path) {
             return Vec::new();
@@ -220,9 +220,16 @@ pub fn relative_path_results(query: &PreparedQuery, folders: &[&Path]) -> Option
 /// `untildify`: a leading `~` is the home folder.
 pub fn untildify(path: &str, home: &str) -> String {
     match path.strip_prefix('~') {
-        Some(rest) if rest.is_empty() || rest.starts_with('/') => format!("{home}{rest}"),
+        Some(rest) if rest.is_empty() || rest.starts_with(['/', '\\']) => format!("{home}{rest}"),
         _ => path.to_owned(),
     }
+}
+
+fn same_path(one: &Path, two: &Path) -> bool {
+    if cfg!(windows) {
+        return one.to_string_lossy().replace('/', "\\").eq_ignore_ascii_case(&two.to_string_lossy().replace('/', "\\"));
+    }
+    one == two
 }
 
 /// `matchFilenameCasing`: the file name as the folder lists it, since macOS paths ignore case.

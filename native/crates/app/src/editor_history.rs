@@ -26,7 +26,7 @@ impl EditorHistory {
             let resource = &entry["editor"]["resource"];
             let path = match resource.as_str() {
                 Some(uri) => file_path(uri),
-                None => (resource["scheme"] == "file").then(|| resource["path"].as_str().map(PathBuf::from)).flatten(),
+                None => (resource["scheme"] == "file" && resource["path"].is_string()).then(|| PathBuf::from(crate::uri::json_fs_path(resource))),
             };
             let Some(path) = path else { continue };
             if include(&path) && !history.entries.contains(&path) {

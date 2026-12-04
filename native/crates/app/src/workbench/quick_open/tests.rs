@@ -103,7 +103,7 @@ fn quick_open_lists_history_and_files_and_opens_at_the_line(cx: &mut TestAppCont
     let theme = load_theme(&[themes], "Dark Modern").unwrap();
     let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../port/fixtures/workspace");
     let storage = Arc::new(Mutex::new(Storage::in_memory()));
-    let guide = format!(r#"[{{"editor":{{"resource":"file://{}/docs/guide.md"}}}}]"#, folder.display());
+    let guide = format!(r#"[{{"editor":{{"resource":"{}"}}}}]"#, crate::editor_history::file_uri_string(&folder.join("docs/guide.md")));
     storage.lock().unwrap().set("history.entries", guide);
     let workspace = storage.clone();
     let (workbench, cx) = cx.add_window_view(|_, cx| {
@@ -149,7 +149,7 @@ fn quick_open_lists_history_and_files_and_opens_at_the_line(cx: &mut TestAppCont
     assert_eq!(selection, Selection::caret(Position::new(1, 2)));
     assert!(!preview, "Quick Open opens pinned without workbench.editor.enablePreviewFromQuickOpen");
     let stored = storage.lock().unwrap().get("history.entries").map(str::to_owned).unwrap();
-    assert!(stored.starts_with(&format!(r#"[{{"editor":{{"resource":"file://{}/src/main.ts""#, folder.display())), "{stored}");
+    assert!(stored.starts_with(&format!(r#"[{{"editor":{{"resource":"{}""#, crate::editor_history::file_uri_string(&folder.join("src/main.ts")))), "{stored}");
 
     cx.simulate_keystrokes(&crate::keybindings::primary_keys("secondary-p"));
     cx.run_until_parked();
@@ -165,7 +165,16 @@ fn quick_open_lists_history_and_files_and_opens_at_the_line(cx: &mut TestAppCont
     });
     cx.run_until_parked();
     let (groups, path) = workbench.read_with(cx, |workbench, _| (workbench.groups_in_grid_order().len(), workbench.editors.active().unwrap().document().path.clone()));
-    assert_eq!((groups, path), (2, folder.join("docs/guide.md")));
+    assert_eq!(groups, 2);
+    let expected = folder.join("docs/guide.md");
+    assert!(
+        if cfg!(windows) {
+            path.to_string_lossy().replace('/', "\\").eq_ignore_ascii_case(&expected.to_string_lossy().replace('/', "\\"))
+        } else {
+            path == expected
+        },
+        "expected {expected:?}, got {path:?}"
+    );
     assert!(workbench.read_with(cx, |workbench, _| workbench.quick_inputs.current().is_none()), "the button closes the picker");
 }
 

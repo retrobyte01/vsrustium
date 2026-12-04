@@ -52,6 +52,7 @@ impl<'a> FileWalker<'a> {
             for other in &query.folder_queries {
                 if &other.folder != root && is_equal_or_parent(&other.folder, root, query.ignore_glob_case) {
                     let relative = other.folder.strip_prefix(root).unwrap_or(&other.folder).to_string_lossy().into_owned();
+                    let relative = if cfg!(windows) { relative.replace('\\', "/") } else { relative };
                     expression.insert(relative.clone(), Value::Bool(true));
                     nested.push(relative);
                 }
@@ -114,7 +115,7 @@ impl<'a> FileWalker<'a> {
         let reincluded_filter = exclude_exceptions.map(|_| self.exception_run_filter(folder_query));
         let mut relative_files = Vec::new();
         let finished = ripgrep::run(rg, &args, root, cancellation, follows_symlinks, &mut |line| {
-            let relative_path: String = line.nfc().collect();
+            let relative_path: String = line.nfc().map(|char| if cfg!(windows) && char == '\\' { '/' } else { char }).collect();
             if relative_path.is_empty() || paths_to_skip.is_some_and(|skip| skip.contains(&relative_path)) {
                 return true;
             }
@@ -432,7 +433,11 @@ pub fn fuzzy_contains(target: &str, query: &str) -> bool {
     let target = target.to_lowercase();
     let mut rest = target.as_str();
     for char in query.to_lowercase().chars() {
-        match rest.find(char) {
+        let found = match matches!(char, '/' | '\\') {
+            true => rest.find(['/', '\\']),
+            false => rest.find(char),
+        };
+        match found {
             Some(index) => rest = &rest[index + char.len_utf8()..],
             None => return false,
         }

@@ -82,7 +82,7 @@ pub fn run(rg: &Path, args: &[String], cwd: &Path, cancellation: &Cancellation, 
         while !cancellation.is_cancelled() && reader.read_until(b'\n', &mut line)? > 0 {
             got_data = true;
             let text = String::from_utf8_lossy(&line);
-            if !on_line(text.strip_suffix('\n').unwrap_or(&text)) {
+            if !on_line(text.trim_end_matches(['\r', '\n'])) {
                 break;
             }
             line.clear();
