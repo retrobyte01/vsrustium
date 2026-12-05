@@ -171,6 +171,7 @@ mod tests {
         }
         let asks = workbench.read_with(cx, |workbench, _| workbench.quick_inputs.find_id(|owner| matches!(owner, Owner::Tasks(picker) if picker.action == PickAction::AttachMatcher)).is_some());
         assert!(!asks);
-        std::fs::remove_dir_all(folder).unwrap();
+        workbench.update(cx, |workbench, _| workbench.terminals.clear());
+        let _ = std::fs::remove_dir_all(folder);
     }
 }
