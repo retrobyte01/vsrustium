@@ -391,7 +391,7 @@ fn copied_path_labels_have_no_prefix() {
     assert_eq!(label("/testWorkspace/some/folder/test.txt", true, "\\"), "some\\folder\\test.txt");
     assert_eq!(label("/testWorkspace", true, "/"), "");
     assert_eq!(label("/other/file", true, "/"), "/other/file", "outside the workspace: absolute");
-    let home = std::env::var("HOME").unwrap();
+    let home = std::env::var("HOME").or_else(|_| std::env::var("USERPROFILE")).unwrap();
     assert_eq!(label(&format!("{home}/file"), false, "/"), format!("{home}/file").replace('\\', "/"), "never tildified");
 
     use config::workspace::WorkspaceFolder;
