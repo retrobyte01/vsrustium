@@ -24,17 +24,17 @@ pub fn description(template: &str, separator: &str, input: &LabelInput) -> Strin
     let mut cwd = input.cwd.unwrap_or_default().to_owned();
     if !input.user_home.is_empty() && cwd == input.user_home {
         cwd = "~".into();
-    } else if let Some(rest) = cwd.strip_prefix(input.user_home).filter(|rest| !input.user_home.is_empty() && rest.starts_with('/')) {
+    } else if let Some(rest) = cwd.strip_prefix(input.user_home).filter(|rest| !input.user_home.is_empty() && (rest.starts_with('/') || rest.starts_with('\\'))) {
         cwd = format!("~{rest}");
     }
     let mut cwd_folder = String::new();
     if let Some(detected) = input.cwd.filter(|_| !cwd.is_empty() && !input.task) {
         // Case-insensitive as the macOS disk provider has no PathCaseSensitive. Both sides resolve symlinks: the pty's
         // cwd is the real path (/private/tmp) where the shell's `$PWD` and the folder keep the link (/tmp).
-        let real = |path: &Path| path.canonicalize().unwrap_or_else(|_| path.to_owned()).to_string_lossy().into_owned();
+        let real = |path: &Path| files::canonicalize(path).unwrap_or_else(|_| path.to_owned()).to_string_lossy().into_owned();
         let differs = input.workspace_folder.is_some_and(|folder| !real(folder).eq_ignore_ascii_case(&real(Path::new(detected))));
         if input.multi_root || differs {
-            cwd_folder = cwd.rsplit('/').next().unwrap_or_default().to_owned();
+            cwd_folder = cwd.rsplit(['/', '\\']).next().unwrap_or_default().to_owned();
         }
     }
     let workspace_folder = input.workspace_folder.and_then(Path::file_name).map(|name| name.to_string_lossy().into_owned());
