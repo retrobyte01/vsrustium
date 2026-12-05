@@ -425,7 +425,9 @@ fn extname(path: &str) -> &str {
 
 /// Node's `path.relative` for absolute paths.
 fn relative(from: &str, to: &str) -> String {
-    let split = |path: &str| -> Vec<&str> { path.split(is_sep).filter(|part| !part.is_empty()).collect() };
+    fn split(path: &str) -> Vec<&str> {
+        path.split(is_sep).filter(|part| !part.is_empty()).collect()
+    }
     let from = split(from);
     let to = split(to);
     let same = |a: &str, b: &str| if cfg!(windows) { a.eq_ignore_ascii_case(b) } else { a == b };
