@@ -104,7 +104,7 @@ fn edits_undo_redo_save_and_revert_through_the_host(cx: &mut TestAppContext) {
     // As the host revives and sends it: `$mid` and `external` besides the parts the workbench sent.
     let mut host_resource = resource.clone();
     host_resource["$mid"] = json!(1);
-    host_resource["external"] = json!(format!("file://{}", dir.join("folder/a.bin").display()));
+    host_resource["external"] = json!(crate::uri::Uri::file(&dir.join("folder/a.bin").to_string_lossy()).to_string(true));
     host_event(&workbench, "$onDidEdit", vec![host_resource, json!(VIEW_TYPE), json!(1), json!("Edit")], cx);
     assert!(active_dirty(&workbench, cx));
 

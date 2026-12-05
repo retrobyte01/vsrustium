@@ -535,7 +535,7 @@ fn link_target(url: &Value, model_path: Option<&std::path::Path>) -> Target {
     let text = url_text(url, false).unwrap_or_default();
     if let (Some(model_path), Some(path)) = (model_path, text.strip_prefix("file:///./")) {
         let joined = model_path.join(path);
-        return Target::Text(format!("file://{}", joined.display()));
+        return Target::Text(crate::uri::Uri::file(&joined.to_string_lossy()).to_string(true));
     }
     Target::Text(text)
 }
