@@ -216,11 +216,27 @@ export async function writeFeedEntries(archive: string, product: { version: stri
 	console.log(`update: ${archive} (${sha256hash}), ${feeds.join(', ')} for ${prerelease ? 'a pre-release' : 'a release'} tagged ${tag}`);
 }
 
+function resolveRealPath(path: string): string {
+	try {
+		return realpathSync(path);
+	} catch {
+		// Bun on Windows throws EPERM in realpathSync on NTFS junctions; follow the link target directly.
+		let current = resolve(path);
+		for (let depth = 0; depth < 16; depth++) {
+			if (!lstatSync(current).isSymbolicLink()) {
+				return current;
+			}
+			current = resolve(dirname(current), readlinkSync(current));
+		}
+		return current;
+	}
+}
+
 function resolvePackage(name: string, from: string): string | undefined {
-	for (let dir = realpathSync(from); ; dir = dirname(dir)) {
+	for (let dir = resolveRealPath(from); ; dir = dirname(dir)) {
 		const candidate = join(dir, 'node_modules', name);
 		if (existsSync(join(candidate, 'package.json'))) {
-			return realpathSync(candidate);
+			return resolveRealPath(candidate);
 		}
 		if (dir === dirname(dir)) {
 			return undefined;
